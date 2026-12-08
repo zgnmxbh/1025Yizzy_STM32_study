@@ -446,7 +446,40 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\main.c</FilePath>
             </File>
+            <File>
+              <FileName>buzzer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\buzzer.c</FilePath>
+            </File>
+            <File>
+              <FileName>buzzer.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\buzzer.h</FilePath>
+            </File>
+            <File>
+              <FileName>buzzer_fsm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\buzzer_fsm.c</FilePath>
+            </File>
+            <File>
+              <FileName>buzzer_fsm.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\buzzer_fsm.h</FilePath>
+            </File>
+            <File>
+              <FileName>delay.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\delay.c</FilePath>
+            </File>
+            <File>
+              <FileName>delay.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\delay.h</FilePath>
+            </File>
           </Files>
+        </Group>
+        <Group>
+          <GroupName>New Group</GroupName>
         </Group>
       </Groups>
     </Target>
