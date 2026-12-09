@@ -476,6 +476,36 @@
               <FileType>5</FileType>
               <FilePath>..\..\User\delay.h</FilePath>
             </File>
+            <File>
+              <FileName>led.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\led.c</FilePath>
+            </File>
+            <File>
+              <FileName>led_fsm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\led_fsm.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_it.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\stm32f10x_it.c</FilePath>
+            </File>
+            <File>
+              <FileName>led.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\led.h</FilePath>
+            </File>
+            <File>
+              <FileName>led_fsm.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\led_fsm.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_conf.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\stm32f10x_conf.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
