@@ -3,7 +3,10 @@
 
 #include "stm32f10x.h"
 
-/* 初始化 SysTick，建立 1 ms 时基 */
+/*
+ * 非中断 1 ms 时基。
+ * SysTick 只作为计数器运行，不开启 SysTick 中断。
+ */
 void Delay_Init(void);
 
 /*
@@ -13,7 +16,10 @@ void Delay_Init(void);
  */
 void Delay_a(uint32_t ms);
 
-/* 读取开机以来的毫秒数，状态机用它做非阻塞计时 */
+/*
+ * 读取开机以来的毫秒数。
+ * 每次调用都会主动查询 SysTick，因此主循环必须频繁调用。
+ */
 uint32_t Delay_GetTick(void);
 
 #endif /* __DELAY_H */
