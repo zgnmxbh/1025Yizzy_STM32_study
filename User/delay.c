@@ -1,59 +1,42 @@
 #include "delay.h"
 
-/*
- * 非中断版时基：
- * SysTick 只作为一个 1 ms 的向下计数器运行，不开启 TICKINT。
- * 主循环 / Delay_a() 主动读取 COUNTFLAG，每满 1 ms 给 s_ms_tick 加 1。
- */
+/* 由 SysTick 中断每 1 ms 加 1，volatile 防止编译器优化 */
 static volatile uint32_t s_ms_tick = 0U;
 
 void Delay_Init(void)
 {
-    uint32_t reload;
-
-    SystemCoreClockUpdate();                 /* 72 MHz -> 72000000 */
-
-    reload = SystemCoreClock / 1000U;        /* 每 1 ms 的计数值 */
-    if (reload == 0U)
-    {
-        reload = 1U;
-    }
-
-    SysTick->CTRL = 0U;                      /* 先停止 SysTick */
-    SysTick->LOAD = reload - 1U;             /* 1 ms 重装载值 */
-    SysTick->VAL  = 0U;                      /* 清当前计数和 COUNTFLAG */
+    SystemCoreClockUpdate();                 /* 确认系统时钟，72 MHz 时为 72000000 */
 
     /*
-     * 使用 HCLK 作为 SysTick 时钟。
-     * 只使能 ENABLE，不设置 TICKINT，所以不会进入 SysTick_Handler。
+     * SystemCoreClock / 1000 = 每 1 ms 的计数值。
+     * 72 MHz -> 72000，远小于 SysTick 的 24 位重装载上限。
      */
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk |
-                    SysTick_CTRL_ENABLE_Msk;
-
-    s_ms_tick = 0U;
+    if (SysTick_Config(SystemCoreClock / 1000U) != 0U)
+    {
+        while (1)                            /* 配置失败，停在这里便于调试 */
+        {
+        }
+    }
 }
 
-/* 主动查询 SysTick 是否满 1 ms；读 CTRL 会清 COUNTFLAG */
-static void Delay_Poll(void)
+/* SysTick 中断服务函数：只做计数，越短越好 */
+void SysTick_Handler(void)
 {
-    if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0U)
-    {
-        s_ms_tick++;
-    }
+    s_ms_tick++;
 }
 
 uint32_t Delay_GetTick(void)
 {
-    Delay_Poll();
     return s_ms_tick;
 }
 
-/* 阻塞延时：Delay_a(100) 即 100 ms，等待期间仍靠主动查询计时 */
+/* 阻塞延时：Delay_a(100) 即 100 ms */
 void Delay_a(uint32_t ms)
 {
-    uint32_t start = Delay_GetTick();
+    uint32_t start = s_ms_tick;
 
-    while ((uint32_t)(Delay_GetTick() - start) < ms)
+    /* 无符号减法，tick 计数回绕后仍然正确 */
+    while ((uint32_t)(s_ms_tick - start) < ms)
     {
     }
 }
