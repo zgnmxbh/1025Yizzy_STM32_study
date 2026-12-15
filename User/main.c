@@ -10,6 +10,7 @@
 int main(void)
 {
     uint8_t key_event;
+    uint8_t uart_data;
     uint8_t led_on = 0U;
     uint8_t buzzer_on = 0U;
 
@@ -27,10 +28,12 @@ int main(void)
     UART_SendString("reset\r\n");    /* 上电或按复位后发送 reset */
 
     /*
-     * 上电不启动蜂鸣器和灯，等按键：
-     *   K1 按一下：RGB 灯“红 -> 绿 -> 蓝 -> 白”，再按一下关闭；
-     *   K2 按一下：蜂鸣器发“我想下课”电码，再按一下关闭。
-     * 串口收到的数据会原样回发给电脑。
+     * 串口单字符命令：
+     *   '1'：LED 红 -> 绿 -> 蓝 -> 白（每步 500 ms）
+     *   '2'：LED 熄灭
+     *   '3'：蜂鸣器启动
+     *   '4'：蜂鸣器停止
+     * 其他字符忽略；收到的字符会原样回显。
      */
     while (1)
     {
@@ -64,8 +67,38 @@ int main(void)
             }
         }
 
+        if (UART_ReadByte(&uart_data) != 0U)
+        {
+            UART_SendByte(uart_data);        /* 回显收到的字符 */
+
+            switch (uart_data)
+            {
+            case '1':
+                LEDFSM_Start();
+                led_on = 1U;
+                break;
+
+            case '2':
+                LEDFSM_Stop();
+                led_on = 0U;
+                break;
+
+            case '3':
+                BuzzerFSM_Start();
+                buzzer_on = 1U;
+                break;
+
+            case '4':
+                BuzzerFSM_Stop();
+                buzzer_on = 0U;
+                break;
+
+            default:
+                break;
+            }
+        }
+
         BuzzerFSM_Task();            /* 蜂鸣器非阻塞任务 */
         LEDFSM_Task();               /* RGB 灯非阻塞任务 */
-        UART_Task();                 /* 串口接收并回显 */
     }
 }

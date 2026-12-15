@@ -34,10 +34,4 @@ void UART_SendString(const char *str);
  */
 uint8_t UART_ReadByte(uint8_t *data);
 
-/*
- * 串口任务：把收到的数据原样回发给电脑。
- * 必须在主循环反复调用。
- */
-void UART_Task(void);
-
 #endif /* __UART_H */

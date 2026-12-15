@@ -58,13 +58,3 @@ uint8_t UART_ReadByte(uint8_t *data)
     *data = (uint8_t)USART_ReceiveData(UART_USART);
     return 1U;
 }
-
-void UART_Task(void)
-{
-    uint8_t data;
-
-    if (UART_ReadByte(&data) != 0U)
-    {
-        UART_SendByte(data);       /* 收到什么就回发什么 */
-    }
-}
