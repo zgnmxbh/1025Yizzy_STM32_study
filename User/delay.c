@@ -40,3 +40,32 @@ void Delay_a(uint32_t ms)
     {
     }
 }
+
+/*
+ * 微秒延时：直接观察 SysTick 的当前计数值。
+ * 不额外增加定时器，也不使用 DWT；72 MHz 时 1 us = 72 个 SysTick 时钟。
+ */
+void Delay_us(uint32_t us)
+{
+    uint32_t ticks = us * (SystemCoreClock / 1000000U);
+    uint32_t elapsed = 0U;
+    uint32_t last = SysTick->VAL;
+    uint32_t now;
+
+    while (elapsed < ticks)
+    {
+        now = SysTick->VAL;
+
+        if (now <= last)
+        {
+            elapsed += (last - now);
+        }
+        else
+        {
+            /* SysTick 从 0 重装载到 LOAD，跨过了一次 1 ms 边界 */
+            elapsed += last + (SysTick->LOAD - now) + 1U;
+        }
+
+        last = now;
+    }
+}

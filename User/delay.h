@@ -13,6 +13,9 @@ void Delay_Init(void);
  */
 void Delay_a(uint32_t ms);
 
+/* 微秒级阻塞延时，用于 DHT11 单总线时序 */
+void Delay_us(uint32_t us);
+
 /* 读取开机以来的毫秒数，状态机用它做非阻塞计时 */
 uint32_t Delay_GetTick(void);
 
