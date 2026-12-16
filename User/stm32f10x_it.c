@@ -105,15 +105,6 @@ void UsageFault_Handler(void)
 }
 
 /**
-  * @brief  This function handles SVCall exception.
-  * @param  None
-  * @retval None
-  */
-void SVC_Handler(void)
-{
-}
-
-/**
   * @brief  This function handles Debug Monitor exception.
   * @param  None
   * @retval None
@@ -122,14 +113,10 @@ void DebugMon_Handler(void)
 {
 }
 
-/**
-  * @brief  This function handles PendSVC exception.
-  * @param  None
-  * @retval None
-  */
-void PendSV_Handler(void)
-{
-}
+/*
+ * SVC_Handler 和 PendSV_Handler 由 FreeRTOS 的 port.c 提供，
+ * 这里不能再定义，否则链接时会重复定义。
+ */
 
 /**
   * @brief  This function handles SysTick Handler.

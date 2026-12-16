@@ -1,49 +1,48 @@
 #include "delay.h"
-
-/* 由 SysTick 中断每 1 ms 加 1，volatile 防止编译器优化 */
-static volatile uint32_t s_ms_tick = 0U;
+#include "FreeRTOS.h"
+#include "task.h"
 
 void Delay_Init(void)
 {
-    SystemCoreClockUpdate();                 /* 确认系统时钟，72 MHz 时为 72000000 */
-
-    /*
-     * SystemCoreClock / 1000 = 每 1 ms 的计数值。
-     * 72 MHz -> 72000，远小于 SysTick 的 24 位重装载上限。
-     */
-    if (SysTick_Config(SystemCoreClock / 1000U) != 0U)
-    {
-        while (1)                            /* 配置失败，停在这里便于调试 */
-        {
-        }
-    }
-}
-
-/* SysTick 中断服务函数：只做计数，越短越好 */
-void SysTick_Handler(void)
-{
-    s_ms_tick++;
+    SystemCoreClockUpdate();                 /* 确认系统时钟 */
 }
 
 uint32_t Delay_GetTick(void)
 {
-    return s_ms_tick;
+    if (xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+    {
+        return 0U;
+    }
+
+    return (uint32_t)xTaskGetTickCount();
 }
 
-/* 阻塞延时：Delay_a(100) 即 100 ms */
+/*
+ * 调度器运行时用 vTaskDelay 让出 CPU；
+ * 调度器启动前只有极少数初始化代码可能调用，使用简单忙等。
+ */
 void Delay_a(uint32_t ms)
 {
-    uint32_t start = s_ms_tick;
+    volatile uint32_t i;
 
-    /* 无符号减法，tick 计数回绕后仍然正确 */
-    while ((uint32_t)(s_ms_tick - start) < ms)
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
+        vTaskDelay(pdMS_TO_TICKS(ms));
+        return;
+    }
+
+    while (ms > 0U)
+    {
+        for (i = 0U; i < (SystemCoreClock / 4000U); i++)
+        {
+        }
+        ms--;
     }
 }
 
 /*
  * 微秒延时：直接观察 SysTick 的当前计数值。
- * 不额外增加定时器，也不使用 DWT；72 MHz 时 1 us = 72 个 SysTick 时钟。
+ * 调用时 FreeRTOS 已经启动 SysTick，1 ms 重装载一次。
  */
 void Delay_us(uint32_t us)
 {
