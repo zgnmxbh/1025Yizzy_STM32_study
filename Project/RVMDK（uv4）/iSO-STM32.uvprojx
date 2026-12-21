@@ -531,6 +531,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\font_cn16.c</FilePath>
             </File>
+            <File>
+              <FileName>mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mpu6050.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

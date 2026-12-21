@@ -11,6 +11,7 @@
 #include "dht11.h"
 #include "display.h"
 #include "touch.h"
+#include "mpu6050.h"
 
 /* 两个开关状态由按键任务和串口任务修改，LED/蜂鸣器任务读取；
  * 跨任务共享，必须加 volatile 防止编译器优化缓存 */
@@ -205,6 +206,132 @@ static void Task_DHT(void *arg)
     }
 }
 
+static void MPU6050_SendUInt(uint32_t value)
+{
+    char buf[10];
+    uint8_t n = 0U;
+
+    if (value == 0U)
+    {
+        UART_SendByte('0');
+        return;
+    }
+
+    while ((value > 0U) && (n < 10U))
+    {
+        buf[n++] = (char)('0' + (value % 10U));
+        value /= 10U;
+    }
+
+    while (n > 0U)
+    {
+        n--;
+        UART_SendByte((uint8_t)buf[n]);
+    }
+}
+
+/* 输出定点小数，value 为放大 10^decimals 后的整数 */
+static void MPU6050_SendFixed(int32_t value, uint8_t decimals)
+{
+    uint32_t v;
+    uint32_t scale = 1U;
+    uint8_t i;
+
+    if (value < 0)
+    {
+        UART_SendByte('-');
+        v = (uint32_t)(-value);
+    }
+    else
+    {
+        v = (uint32_t)value;
+    }
+
+    for (i = 0U; i < decimals; i++)
+    {
+        scale *= 10U;
+    }
+
+    MPU6050_SendUInt(v / scale);
+
+    if (decimals > 0U)
+    {
+        UART_SendByte('.');
+        v %= scale;
+
+        for (i = decimals; i > 0U; i--)
+        {
+            scale /= 10U;
+            UART_SendByte((uint8_t)('0' + ((v / scale) % 10U)));
+        }
+    }
+}
+
+static void MPU6050_SendUART(const MPU6050_Data *data)
+{
+    UART_SendString("MPU6050 AX=");
+    MPU6050_SendFixed(((int32_t)data->accel_x * 100L) / 16384L, 2U);
+    UART_SendString("g AY=");
+    MPU6050_SendFixed(((int32_t)data->accel_y * 100L) / 16384L, 2U);
+    UART_SendString("g AZ=");
+    MPU6050_SendFixed(((int32_t)data->accel_z * 100L) / 16384L, 2U);
+    UART_SendString("g GX=");
+    MPU6050_SendFixed(((int32_t)data->gyro_x * 100L) / 164L, 1U);
+    UART_SendString("dps GY=");
+    MPU6050_SendFixed(((int32_t)data->gyro_y * 100L) / 164L, 1U);
+    UART_SendString("dps GZ=");
+    MPU6050_SendFixed(((int32_t)data->gyro_z * 100L) / 164L, 1U);
+    UART_SendString("dps T=");
+    MPU6050_SendFixed(((int32_t)data->temp_raw * 100L) / 340L + 3653L, 2U);
+    UART_SendString("C\r\n");
+}
+
+/* MPU6050 任务：初始化传感器，每 500 ms 读取一次并从串口输出 */
+static void Task_MPU6050(void *arg)
+{
+    MPU6050_Data data;
+    uint8_t ready = 0U;
+
+    (void)arg;
+
+    for (;;)
+    {
+        if (ready == 0U)
+        {
+            if (MPU6050_Init() != 0U)
+            {
+                ready = 1U;
+            }
+            else
+            {
+                xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
+                UART_SendString("MPU6050 not found\r\n");
+                xSemaphoreGive(s_uart_mutex);
+
+                vTaskDelay(pdMS_TO_TICKS(2000U));
+                continue;
+            }
+        }
+
+        if (MPU6050_Read(&data) != 0U)
+        {
+            xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
+            MPU6050_SendUART(&data);
+            xSemaphoreGive(s_uart_mutex);
+        }
+        else
+        {
+            ready = 0U;
+
+            xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
+            UART_SendString("MPU6050 read error\r\n");
+            xSemaphoreGive(s_uart_mutex);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(500U));
+    }
+}
+
 /* 触摸任务：中文按钮翻转中/英文，华氏按钮翻转摄氏/华氏 */
 static void Task_Touch(void *arg)
 {
@@ -335,6 +462,13 @@ void AppTasks_Start(void)
     }
 
     if (xTaskCreate(Task_DHT, "DHT", 256U, 0, 4U, 0) != pdPASS)
+    {
+        while (1)
+        {
+        }
+    }
+
+    if (xTaskCreate(Task_MPU6050, "MPU", 256U, 0, 2U, 0) != pdPASS)
     {
         while (1)
         {
