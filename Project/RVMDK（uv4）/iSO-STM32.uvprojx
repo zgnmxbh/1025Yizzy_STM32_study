@@ -536,6 +536,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\mpu6050.c</FilePath>
             </File>
+            <File>
+              <FileName>pedometer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\pedometer.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

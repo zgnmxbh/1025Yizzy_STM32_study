@@ -6,6 +6,7 @@
 #define VALUE_X             60U
 #define VALUE_TEMP_Y        90U
 #define VALUE_HUMI_Y        140U
+#define VALUE_STEP_Y        190U
 #define BTN_Y               260U
 #define BTN_WIDTH           105U
 #define BTN_HEIGHT          45U
@@ -17,6 +18,7 @@ static const uint16_t s_title_cn_c[] = {0x6E29U, 0x6E7FU, 0x5EA6U};         /* �
 static const uint16_t s_title_cn_f[] = {0x534EU, 0x6C0FU, 0x5EA6U};         /* 华氏度 */
 static const uint16_t s_label_temp[] = {0x6E29U, 0x5EA6U};                   /* 温度 */
 static const uint16_t s_label_humi[] = {0x6E7FU, 0x5EA6U};                   /* 湿度 */
+static const uint16_t s_label_steps[] = {0x6B65U, 0x6570U};                  /* 步数 */
 static const uint16_t s_btn_cn[] = {0x4E2DU, 0x6587U};                       /* 中文 */
 static const uint16_t s_btn_f[] = {0x534EU, 0x6C0FU};                        /* 华氏 */
 
@@ -74,6 +76,32 @@ static uint8_t Display_FormatValue(char *buf, uint16_t value, char unit)
     return n;
 }
 
+static void Display_FormatSteps(char *buf, uint32_t steps)
+{
+    char tmp[10];
+    uint8_t n = 0U;
+    uint8_t i;
+
+    if (steps == 0U)
+    {
+        buf[0] = '0';
+        buf[1] = '\0';
+        return;
+    }
+
+    while ((steps > 0U) && (n < 10U))
+    {
+        tmp[n++] = (char)('0' + (steps % 10U));
+        steps /= 10U;
+    }
+
+    for (i = 0U; i < n; i++)
+    {
+        buf[i] = tmp[n - 1U - i];
+    }
+    buf[n] = '\0';
+}
+
 void Display_Init(void)
 {
     ILI9341_Init();
@@ -103,6 +131,7 @@ void Display_DrawFrame(uint8_t language, uint8_t unit)
 
         Display_DrawCN(10U, VALUE_TEMP_Y, s_label_temp, 2U, WHITE, BLACK);
         Display_DrawCN(10U, VALUE_HUMI_Y, s_label_humi, 2U, WHITE, BLACK);
+        Display_DrawCN(10U, VALUE_STEP_Y, s_label_steps, 2U, WHITE, BLACK);
     }
     else
     {
@@ -118,6 +147,7 @@ void Display_DrawFrame(uint8_t language, uint8_t unit)
 
         ILI9341_DispString_EN(10U, VALUE_TEMP_Y, "Temp:");
         ILI9341_DispString_EN(10U, VALUE_HUMI_Y, "Humi:");
+        ILI9341_DispString_EN(10U, VALUE_STEP_Y, "Steps:");
     }
 
     /* “中文”表示当前语言状态，“华氏”表示当前温度单位状态 */
@@ -128,10 +158,12 @@ void Display_DrawFrame(uint8_t language, uint8_t unit)
 }
 
 void Display_DrawValues(uint8_t language, uint8_t unit,
-                        uint8_t temp, uint8_t humi, uint8_t valid)
+                        uint8_t temp, uint8_t humi, uint8_t valid,
+                        uint32_t steps)
 {
     char tbuf[8];
     char hbuf[8];
+    char sbuf[12];
     uint16_t show_temp = temp;
     char temp_unit = 'C';
 
@@ -145,6 +177,7 @@ void Display_DrawValues(uint8_t language, uint8_t unit,
     LCD_SetColors(WHITE, BLACK);
     ILI9341_Clear(VALUE_X, VALUE_TEMP_Y, 100U, 16U);
     ILI9341_Clear(VALUE_X, VALUE_HUMI_Y, 100U, 16U);
+    ILI9341_Clear(VALUE_X, VALUE_STEP_Y, 100U, 16U);
     LCD_SetFont(&Font8x16);
 
     if (valid == 0U)
@@ -178,4 +211,8 @@ void Display_DrawValues(uint8_t language, uint8_t unit,
 
     ILI9341_DispString_EN(VALUE_X, VALUE_TEMP_Y, tbuf);
     ILI9341_DispString_EN(VALUE_X, VALUE_HUMI_Y, hbuf);
+
+    LCD_SetColors(WHITE, BLACK);
+    Display_FormatSteps(sbuf, steps);
+    ILI9341_DispString_EN(VALUE_X, VALUE_STEP_Y, sbuf);
 }

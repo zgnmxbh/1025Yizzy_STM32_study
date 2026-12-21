@@ -16,6 +16,7 @@ void Display_DrawFrame(uint8_t language, uint8_t unit);
 
 /* 只刷新温度和湿度数值 */
 void Display_DrawValues(uint8_t language, uint8_t unit,
-                        uint8_t temp, uint8_t humi, uint8_t valid);
+                        uint8_t temp, uint8_t humi, uint8_t valid,
+                        uint32_t steps);
 
 #endif /* __DISPLAY_H */

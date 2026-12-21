@@ -12,6 +12,7 @@
 #include "display.h"
 #include "touch.h"
 #include "mpu6050.h"
+#include "pedometer.h"
 
 /* 两个开关状态由按键任务和串口任务修改，LED/蜂鸣器任务读取；
  * 跨任务共享，必须加 volatile 防止编译器优化缓存 */
@@ -24,6 +25,7 @@ static volatile uint8_t s_ui_unit = DISPLAY_UNIT_C;
 static volatile uint8_t s_dht_temp = 0U;
 static volatile uint8_t s_dht_humi = 0U;
 static volatile uint8_t s_dht_valid = 0U;
+static volatile uint32_t s_step_count = 0U;
 
 /* 串口发送互斥量，避免 DHT11 数据与命令回显交错 */
 static SemaphoreHandle_t s_uart_mutex = 0;
@@ -267,7 +269,7 @@ static void MPU6050_SendFixed(int32_t value, uint8_t decimals)
     }
 }
 
-static void MPU6050_SendUART(const MPU6050_Data *data)
+static void MPU6050_SendUART(const MPU6050_Data *data, uint32_t steps)
 {
     UART_SendString("MPU6050 AX=");
     MPU6050_SendFixed(((int32_t)data->accel_x * 100L) / 16384L, 2U);
@@ -283,16 +285,23 @@ static void MPU6050_SendUART(const MPU6050_Data *data)
     MPU6050_SendFixed(((int32_t)data->gyro_z * 100L) / 164L, 1U);
     UART_SendString("dps T=");
     MPU6050_SendFixed(((int32_t)data->temp_raw * 100L) / 340L + 3653L, 2U);
-    UART_SendString("C\r\n");
+    UART_SendString("C Steps=");
+    MPU6050_SendUInt(steps);
+    UART_SendString("\r\n");
 }
 
-/* MPU6050 任务：初始化传感器，每 500 ms 读取一次并从串口输出 */
+/* MPU6050 任务：50 Hz 采样计步，每 500 ms 输出一次数据 */
 static void Task_MPU6050(void *arg)
 {
     MPU6050_Data data;
+    Pedometer pedometer;
     uint8_t ready = 0U;
+    uint32_t now_ms;
+    uint32_t last_report_ms = 0U;
 
     (void)arg;
+
+    Pedometer_Init(&pedometer);
 
     for (;;)
     {
@@ -315,9 +324,18 @@ static void Task_MPU6050(void *arg)
 
         if (MPU6050_Read(&data) != 0U)
         {
-            xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
-            MPU6050_SendUART(&data);
-            xSemaphoreGive(s_uart_mutex);
+            now_ms = (uint32_t)xTaskGetTickCount();
+            Pedometer_Update(&pedometer, &data, now_ms);
+            s_step_count = Pedometer_GetSteps(&pedometer);
+
+            if ((uint32_t)(now_ms - last_report_ms) >= 500U)
+            {
+                xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
+                MPU6050_SendUART(&data, s_step_count);
+                xSemaphoreGive(s_uart_mutex);
+
+                last_report_ms = now_ms;
+            }
         }
         else
         {
@@ -328,7 +346,7 @@ static void Task_MPU6050(void *arg)
             xSemaphoreGive(s_uart_mutex);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(500U));
+        vTaskDelay(pdMS_TO_TICKS(20U));
     }
 }
 
@@ -390,6 +408,7 @@ static void Task_Display(void *arg)
     uint8_t last_temp = 0U;
     uint8_t last_humi = 0U;
     uint8_t last_valid = 0xFFU;
+    uint32_t last_steps = 0xFFFFFFFFU;
 
     (void)arg;
 
@@ -401,22 +420,26 @@ static void Task_Display(void *arg)
         if ((language != last_language) || (unit != last_unit))
         {
             Display_DrawFrame(language, unit);
-            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid);
+            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid,
+                               s_step_count);
 
             last_language = language;
             last_unit = unit;
             last_temp = s_dht_temp;
             last_humi = s_dht_humi;
             last_valid = s_dht_valid;
+            last_steps = s_step_count;
         }
         else if ((s_dht_temp != last_temp) || (s_dht_humi != last_humi) ||
-                 (s_dht_valid != last_valid))
+                 (s_dht_valid != last_valid) || (s_step_count != last_steps))
         {
-            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid);
+            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid,
+                               s_step_count);
 
             last_temp = s_dht_temp;
             last_humi = s_dht_humi;
             last_valid = s_dht_valid;
+            last_steps = s_step_count;
         }
 
         vTaskDelay(pdMS_TO_TICKS(20U));
