@@ -4,12 +4,13 @@
 #include "stm32f10x.h"
 
 /*
- * MPU-6050 接在 JP2 上：
- *   JP2-6  PC6  -> SCL
- *   JP2-8  PC7  -> SDA
- *   使用软件 I2C，地址 AD0=GND 时为 0x68
+ * MPU-6050 使用 PB6/PB7 软件 I2C：
+ *   JP5-1  PB6  -> SCL
+ *   JP5-2  PB7  -> SDA
+ *   地址 AD0=GND 时为 0x68
  *
- * 注意：PC6/PC7 同时连接到摄像头接口 JP7，使用 MPU6050 时不要接摄像头。
+ * 注意：PB6/PB7 同时连接到板载 AT24C02 EEPROM，
+ * EEPROM 地址为 0x50，MPU-6050 地址为 0x68，可以共用 I2C 总线。
  */
 typedef struct
 {

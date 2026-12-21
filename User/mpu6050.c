@@ -18,27 +18,27 @@ static void MPU6050_Delay(void)
 
 static void MPU6050_SCL_High(void)
 {
-    GPIO_SetBits(GPIOC, GPIO_Pin_6);
+    GPIO_SetBits(GPIOB, GPIO_Pin_6);
 }
 
 static void MPU6050_SCL_Low(void)
 {
-    GPIO_ResetBits(GPIOC, GPIO_Pin_6);
+    GPIO_ResetBits(GPIOB, GPIO_Pin_6);
 }
 
 static void MPU6050_SDA_High(void)
 {
-    GPIO_SetBits(GPIOC, GPIO_Pin_7);
+    GPIO_SetBits(GPIOB, GPIO_Pin_7);
 }
 
 static void MPU6050_SDA_Low(void)
 {
-    GPIO_ResetBits(GPIOC, GPIO_Pin_7);
+    GPIO_ResetBits(GPIOB, GPIO_Pin_7);
 }
 
 static uint8_t MPU6050_SDA_Read(void)
 {
-    return (uint8_t)GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_7);
+    return (uint8_t)GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_7);
 }
 
 static void MPU6050_I2C_Start(void)
@@ -197,7 +197,7 @@ static void MPU6050_GPIO_Init(void)
     GPIO_InitTypeDef gpio;
     uint8_t i;
 
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
 
     MPU6050_SDA_High();
     MPU6050_SCL_High();
@@ -205,7 +205,7 @@ static void MPU6050_GPIO_Init(void)
     gpio.GPIO_Pin = GPIO_Pin_6 | GPIO_Pin_7;
     gpio.GPIO_Mode = GPIO_Mode_Out_OD;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_Init(GPIOC, &gpio);
+    GPIO_Init(GPIOB, &gpio);
 
     MPU6050_SDA_High();
     MPU6050_SCL_High();
