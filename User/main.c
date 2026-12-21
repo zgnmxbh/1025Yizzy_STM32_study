@@ -10,8 +10,16 @@
 #include "uart.h"
 #include "dht11.h"
 #include "display.h"
-#include "bsp_ili9341_lcd.h"
+#include "touch.h"
 #include "app_tasks.h"
+
+/* 调试诊断输出：默认关闭，需要看 LCD ID 时改成 1 */
+#ifndef APP_DEBUG_LCD_ID
+#define APP_DEBUG_LCD_ID    0
+#endif
+
+#if APP_DEBUG_LCD_ID
+#include "bsp_ili9341_lcd.h"
 
 /* 把 16 位数据以十六进制通过串口输出 */
 static void UART_SendHex16(uint16_t value)
@@ -25,6 +33,7 @@ static void UART_SendHex16(uint16_t value)
     UART_SendByte((uint8_t)hex[value & 0x0FU]);
     UART_SendString("\r\n");
 }
+#endif
 
 int main(void)
 {
@@ -40,10 +49,12 @@ int main(void)
 
     DHT11_Init();                    /* DHT11 数据线 PE6 */
     Display_Init();                  /* 3.2 寸 ILI9341 屏幕 */
+#if APP_DEBUG_LCD_ID
     UART_SendHex16(ILI9341_ReadID());
-    Display_ShowDHT11(0U, 0U, 0U);   /* 第一次读取前先显示 "--" */
+#endif
+    Touch_Init();                    /* 3.2 寸电阻触摸屏 XPT2046 */
 
-    AppTasks_Start();                /* 创建 KEY/UART/LED/BEEP/DHT 子任务 */
+    AppTasks_Start();                /* 创建全部 FreeRTOS 子任务 */
     vTaskStartScheduler();           /* 启动 FreeRTOS 调度器 */
 
     while (1)

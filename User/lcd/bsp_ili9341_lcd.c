@@ -1170,6 +1170,35 @@ void ILI9341_DispChar_EN ( uint16_t usX, uint16_t usY, const char cChar )
 	}	
 }
 
+/*
+ * 绘制一个 16x16 单色点阵（汉字字模）。
+ * 点阵按行存储，每行 2 字节，最高位对应最左边像素。
+ */
+void ILI9341_DrawBitmap16x16 ( uint16_t usX, uint16_t usY,
+                               const uint8_t *bitmap,
+                               uint16_t foreColor, uint16_t backColor )
+{
+	uint16_t row, col;
+
+	ILI9341_OpenWindow ( usX, usY, 16, 16 );
+	ILI9341_Write_Cmd ( CMD_SetPixel );
+
+	for ( row = 0; row < 16; row++ )
+	{
+		for ( col = 0; col < 16; col++ )
+		{
+			if ( bitmap[row * 2 + (col >> 3)] & (0x80 >> (col & 0x07)) )
+			{
+				ILI9341_Write_Data ( foreColor );
+			}
+			else
+			{
+				ILI9341_Write_Data ( backColor );
+			}
+		}
+	}
+}
+
 
 /**
  * @brief  在 ILI9341 显示器上显示英文字符串

@@ -193,6 +193,9 @@ void                     ILI9341_DrawLine                ( uint16_t usX1, uint16
 void                     ILI9341_DrawRectangle           ( uint16_t usX_Start, uint16_t usY_Start, uint16_t usWidth, uint16_t usHeight,uint8_t ucFilled );
 void                     ILI9341_DrawCircle              ( uint16_t usX_Center, uint16_t usY_Center, uint16_t usRadius, uint8_t ucFilled );
 void                     ILI9341_DispChar_EN             ( uint16_t usX, uint16_t usY, const char cChar );
+void                     ILI9341_DrawBitmap16x16         ( uint16_t usX, uint16_t usY,
+                                                           const uint8_t *bitmap,
+                                                           uint16_t foreColor, uint16_t backColor );
 void                     ILI9341_DispStringLine_EN      ( uint16_t line, char * pStr );
 void                     ILI9341_DispString_EN      			( uint16_t usX, uint16_t usY, char * pStr );
 void 					 ILI9341_DispString_EN_YDir 		(   uint16_t usX,uint16_t usY ,  char * pStr );
