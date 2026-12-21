@@ -32,6 +32,33 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
 2. 用 Keil 打开 `Project/RVMDK（uv4）/iSO-STM32.uvprojx`；
 3. 编译后会在 `Output/` 生成 hex 文件，可下载到开发板运行。
 
+## 联网、MQTT 与界面包（2026-12 新增）
+
+- `User/mqtt_ws.c`：在 ESP8266 透传 TCP 之上直接实现 WebSocket + MQTT 3.1.1
+  （CONNECT / SUBSCRIBE / PUBLISH QoS1 / PING），使用服务器的 `ws://` 调试入口。
+  板载 ESP8266 512K 老 AT 固件不支持 MQTT AT / WSS，因此先使用该入口；HTTPS 只用于网站和 REST。
+- `User/telemetry.c`：自适应上报。首次、温湿度快速变化（ΔT≥1°C 或 ΔRH≥3%）、
+  静止→行走时立即上报；行走中每 5 秒；缓慢变化每 30 秒。数值来自真实 DHT11 和计步任务。
+- `User/ui_bundle.c`：从 MQTT retained notify 的 `bundle_b64` 解码界面 JSON，校验 bytes/sha256/schema/version；
+  支持 text / metric / progress / divider，渲染在屏幕顶部 240×240，底部保留 LOCAL/WiFi 系统工具条。
+  失败保留旧界面；重启后由 retained notify 重新同步。
+- `User/ui_bundle.c` 还内置了 SHA-256 与 jsmn（版权说明在 `User/jsmn.h`、
+  `User/LICENSE-sha256.txt`）。
+- `docs/ui-design-spec.md`：界面设计规范与 JSON 示例。
+
+### 设备凭据（不要提交）
+
+复制 `User/mqtt_user_config.example.h` 为 `User/mqtt_user_config.h`，填入
+`credentials.json` 中 `devices.band01` 的用户名/密码，并把 WiFi SSID/密码在屏幕的 WiFi 页输入。
+`User/mqtt_user_config.h` 已被 `.gitignore` 忽略。
+
+### 服务器入口
+
+- 网站：<https://8-146-229-13.sslip.io/#/bracelet>
+- 「网页发布 / 更换界面」：使用交接包 `secrets/credentials.json` 的 gateway 账号密码，
+  上传 `bracelet-ui/1` JSON 或把已有版本设为最新；服务器通过 MQTT retained notify 通知手环。
+- 当前线上界面：2.1.0 星夜、2.0.0 晨光、1.1.0 双列仪表、1.0.0 三数同屏。
+
 ## 说明
 
 - 编译产物、Keil 用户界面布局文件（`*.uvgui.*`）、J-Link 本地配置等均已在 `.gitignore` 中排除。

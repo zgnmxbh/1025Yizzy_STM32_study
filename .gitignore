@@ -69,3 +69,5 @@ ehthumbs.db
 
 # Other
 *.dep
+# Local MQTT credentials
+mqtt_user_config.h

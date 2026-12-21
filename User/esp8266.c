@@ -273,3 +273,109 @@ uint8_t ESP8266_IsJoined(void)
 {
     return s_joined;
 }
+
+static void ESP8266_AppendUInt(char *buf, uint16_t value)
+{
+    char tmp[6];
+    uint8_t n = 0U;
+
+    if (value == 0U)
+    {
+        tmp[n++] = '0';
+    }
+    else
+    {
+        while ((value > 0U) && (n < 5U))
+        {
+            tmp[n++] = (char)('0' + (value % 10U));
+            value /= 10U;
+        }
+    }
+
+    while (n > 0U)
+    {
+        n--;
+        *buf = tmp[n];
+        buf++;
+    }
+    *buf = '\0';
+}
+
+uint8_t ESP8266_StartTransparentTCP(const char *host, uint16_t port)
+{
+    char command[96];
+    char port_text[6];
+
+    if ((host == 0) || (host[0] == '\0'))
+    {
+        return 0U;
+    }
+
+    if (ESP8266_Command("AT+CIPMODE=1", "OK", "ERROR", 0, 1500U) == 0U)
+    {
+        return 0U;
+    }
+
+    strcpy(command, "AT+CIPSTART=\"TCP\",\"");
+    strcat(command, host);
+    strcat(command, "\",");
+    ESP8266_AppendUInt(port_text, port);
+    strcat(command, port_text);
+
+    if (ESP8266_Command(command, "OK", "ERROR", 0, 8000U) == 0U)
+    {
+        (void)ESP8266_Command("AT+CIPMODE=0", "OK", "ERROR", 0, 1500U);
+        return 0U;
+    }
+
+    if (ESP8266_Command("AT+CIPSEND", ">", "ERROR", 0, 2000U) == 0U)
+    {
+        ESP8266_ExitTransparent();
+        return 0U;
+    }
+
+    /* 提示符后的字节已经属于 TCP 流，清掉 AT 阶段残留 */
+    ESP8266_RxClear();
+    return 1U;
+}
+
+void ESP8266_SendRaw(const uint8_t *data, uint16_t len)
+{
+    uint16_t i;
+
+    for (i = 0U; i < len; i++)
+    {
+        while (USART_GetFlagStatus(USART3, USART_FLAG_TXE) == RESET)
+        {
+        }
+        USART_SendData(USART3, data[i]);
+    }
+}
+
+uint16_t ESP8266_ReadRaw(uint8_t *data, uint16_t maxlen)
+{
+    uint16_t n = 0U;
+
+    while ((n < maxlen) && (ESP8266_GetByte(&data[n]) != 0U))
+    {
+        n++;
+    }
+    return n;
+}
+
+void ESP8266_FlushRaw(void)
+{
+    ESP8266_RxClear();
+}
+
+void ESP8266_ExitTransparent(void)
+{
+    /* 透传退出要求 +++ 前后各有约 1 秒静默 */
+    Delay_a(1100U);
+    ESP8266_SendString("+++");
+    Delay_a(1200U);
+
+    ESP8266_RxClear();
+    (void)ESP8266_Command("AT+CIPMODE=0", "OK", "ERROR", 0, 1500U);
+    (void)ESP8266_Command("AT+CIPCLOSE", "OK", "ERROR", 0, 1500U);
+}

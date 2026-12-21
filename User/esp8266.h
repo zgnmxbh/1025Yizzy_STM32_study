@@ -26,4 +26,11 @@ uint8_t ESP8266_Init(void);
 uint8_t ESP8266_Connect(const char *ssid, const char *password);
 uint8_t ESP8266_IsJoined(void);
 
+/* 进入 ESP8266 透传 TCP 模式，之后 USART3 的数据就是 TCP 原始字节 */
+uint8_t ESP8266_StartTransparentTCP(const char *host, uint16_t port);
+void ESP8266_ExitTransparent(void);
+void ESP8266_SendRaw(const uint8_t *data, uint16_t len);
+uint16_t ESP8266_ReadRaw(uint8_t *data, uint16_t maxlen);
+void ESP8266_FlushRaw(void);
+
 #endif /* __ESP8266_H */

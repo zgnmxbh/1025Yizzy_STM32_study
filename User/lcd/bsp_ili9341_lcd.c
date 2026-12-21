@@ -1208,6 +1208,45 @@ void ILI9341_DrawBitmap16x16 ( uint16_t usX, uint16_t usY,
 	}
 }
 
+/* 位图放大/缩小（最近邻采样），用于界面包按 font_size 渲染文字 */
+void ILI9341_DrawScaledBitmap ( uint16_t usX, uint16_t usY,
+                                uint16_t usWidth, uint16_t usHeight,
+                                const uint8_t *bitmap,
+                                uint16_t usSrcWidth, uint16_t usSrcHeight,
+                                uint16_t foreColor, uint16_t backColor )
+{
+	uint16_t dx, dy;
+	uint16_t sx, sy;
+	uint16_t src_row_bytes = (usSrcWidth + 7U) >> 3;
+
+	if ((usWidth == 0U) || (usHeight == 0U) ||
+	    ((uint32_t)usX + usWidth > LCD_X_LENGTH) ||
+	    ((uint32_t)usY + usHeight > LCD_Y_LENGTH))
+	{
+		return;
+	}
+
+	ILI9341_OpenWindow ( usX, usY, usWidth, usHeight );
+	ILI9341_Write_Cmd ( CMD_SetPixel );
+
+	for ( dy = 0U; dy < usHeight; dy++ )
+	{
+		sy = (uint16_t)(((uint32_t)dy * usSrcHeight) / usHeight);
+		for ( dx = 0U; dx < usWidth; dx++ )
+		{
+			sx = (uint16_t)(((uint32_t)dx * usSrcWidth) / usWidth);
+			if ( bitmap[sy * src_row_bytes + (sx >> 3)] & (0x80U >> (sx & 7U)) )
+			{
+				ILI9341_Write_Data ( foreColor );
+			}
+			else
+			{
+				ILI9341_Write_Data ( backColor );
+			}
+		}
+	}
+}
+
 
 /**
  * @brief  在 ILI9341 显示器上显示英文字符串

@@ -12,6 +12,10 @@
 #define DISPLAY_WIFI_BTN_Y      8U
 #define DISPLAY_WIFI_BTN_W      78U
 #define DISPLAY_WIFI_BTN_H      30U
+#define DISPLAY_UI_BTN_X        152U
+#define DISPLAY_UI_BTN_Y        42U
+#define DISPLAY_UI_BTN_W        78U
+#define DISPLAY_UI_BTN_H        28U
 
 /* 初始化 3.2 寸 ILI9341 屏幕 */
 void Display_Init(void);
@@ -26,5 +30,11 @@ void Display_DrawValues(uint8_t language, uint8_t unit,
 
 /* 普通数据界面右上角的 WiFi 配置入口 */
 void Display_DrawWiFiButton(uint8_t wifi_status);
+
+/* 下载过界面包时，在普通界面的 WiFi 按钮下面显示 UI 入口 */
+void Display_DrawUIButton(void);
+
+/* 240x240 自定义界面下方的系统工具条：LOCAL / WiFi */
+void Display_DrawCustomBar(uint8_t wifi_status);
 
 #endif /* __DISPLAY_H */

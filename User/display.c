@@ -251,3 +251,53 @@ void Display_DrawWiFiButton(uint8_t wifi_status)
     ILI9341_DispString_EN((uint16_t)(DISPLAY_WIFI_BTN_X + 23U),
                           (uint16_t)(DISPLAY_WIFI_BTN_Y + 7U), "WiFi");
 }
+
+void Display_DrawUIButton(void)
+{
+    LCD_SetColors(0x001FU, 0x001FU);
+    ILI9341_DrawRectangle(DISPLAY_UI_BTN_X, DISPLAY_UI_BTN_Y,
+                          DISPLAY_UI_BTN_W, DISPLAY_UI_BTN_H, 1U);
+
+    LCD_SetColors(WHITE, 0x001FU);
+    ILI9341_DrawRectangle(DISPLAY_UI_BTN_X, DISPLAY_UI_BTN_Y,
+                          DISPLAY_UI_BTN_W, DISPLAY_UI_BTN_H, 0U);
+
+    LCD_SetColors(WHITE, 0x001FU);
+    ILI9341_DispString_EN((uint16_t)(DISPLAY_UI_BTN_X + 30U),
+                          (uint16_t)(DISPLAY_UI_BTN_Y + 6U), "UI");
+}
+
+void Display_DrawCustomBar(uint8_t wifi_status)
+{
+    uint16_t wifi_bg = 0x001FU;
+    uint16_t wifi_fg = WHITE;
+
+    if (wifi_status == WIFI_STATUS_CONNECTED)
+    {
+        wifi_bg = GREEN;
+        wifi_fg = BLACK;
+    }
+    else if (wifi_status == WIFI_STATUS_CONNECTING)
+    {
+        wifi_bg = YELLOW;
+        wifi_fg = BLACK;
+    }
+    else if ((wifi_status == WIFI_STATUS_FAILED) ||
+             (wifi_status == WIFI_STATUS_NO_ESP))
+    {
+        wifi_bg = 0x4208U;
+    }
+
+    LCD_SetColors(BLACK, BLACK);
+    ILI9341_Clear(0U, 240U, 240U, 80U);
+
+    LCD_SetColors(0x4208U, 0x4208U);
+    ILI9341_DrawRectangle(10U, 260U, 105U, 45U, 1U);
+    LCD_SetColors(WHITE, 0x4208U);
+    ILI9341_DispString_EN(41U, 274U, "LOCAL");
+
+    LCD_SetColors(wifi_bg, wifi_bg);
+    ILI9341_DrawRectangle(125U, 260U, 105U, 45U, 1U);
+    LCD_SetColors(wifi_fg, wifi_bg);
+    ILI9341_DispString_EN(161U, 274U, "WiFi");
+}

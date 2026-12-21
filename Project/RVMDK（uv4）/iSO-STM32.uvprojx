@@ -551,6 +551,26 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\wifi_ui.c</FilePath>
             </File>
+            <File>
+              <FileName>sha256.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\sha256.c</FilePath>
+            </File>
+            <File>
+              <FileName>ui_bundle.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\ui_bundle.c</FilePath>
+            </File>
+            <File>
+              <FileName>mqtt_ws.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mqtt_ws.c</FilePath>
+            </File>
+            <File>
+              <FileName>telemetry.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\telemetry.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
