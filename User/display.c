@@ -2,6 +2,7 @@
 #include "bsp_ili9341_lcd.h"
 #include "fonts.h"
 #include "font_cn16.h"
+#include "esp8266.h"
 
 #define VALUE_X             60U
 #define VALUE_TEMP_Y        90U
@@ -215,4 +216,38 @@ void Display_DrawValues(uint8_t language, uint8_t unit,
     LCD_SetColors(WHITE, BLACK);
     Display_FormatSteps(sbuf, steps);
     ILI9341_DispString_EN(VALUE_X, VALUE_STEP_Y, sbuf);
+}
+
+void Display_DrawWiFiButton(uint8_t wifi_status)
+{
+    uint16_t bg = 0x001FU;
+    uint16_t fg = WHITE;
+
+    if (wifi_status == WIFI_STATUS_CONNECTED)
+    {
+        bg = GREEN;
+        fg = BLACK;
+    }
+    else if (wifi_status == WIFI_STATUS_CONNECTING)
+    {
+        bg = YELLOW;
+        fg = BLACK;
+    }
+    else if ((wifi_status == WIFI_STATUS_FAILED) ||
+             (wifi_status == WIFI_STATUS_NO_ESP))
+    {
+        bg = 0x4208U;
+    }
+
+    LCD_SetColors(bg, bg);
+    ILI9341_DrawRectangle(DISPLAY_WIFI_BTN_X, DISPLAY_WIFI_BTN_Y,
+                          DISPLAY_WIFI_BTN_W, DISPLAY_WIFI_BTN_H, 1U);
+
+    LCD_SetColors(WHITE, bg);
+    ILI9341_DrawRectangle(DISPLAY_WIFI_BTN_X, DISPLAY_WIFI_BTN_Y,
+                          DISPLAY_WIFI_BTN_W, DISPLAY_WIFI_BTN_H, 0U);
+
+    LCD_SetColors(fg, bg);
+    ILI9341_DispString_EN((uint16_t)(DISPLAY_WIFI_BTN_X + 23U),
+                          (uint16_t)(DISPLAY_WIFI_BTN_Y + 7U), "WiFi");
 }

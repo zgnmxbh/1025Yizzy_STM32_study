@@ -13,22 +13,41 @@
 #include "touch.h"
 #include "mpu6050.h"
 #include "pedometer.h"
+#include "esp8266.h"
+#include "wifi_ui.h"
+#include <string.h>
 
 /* 两个开关状态由按键任务和串口任务修改，LED/蜂鸣器任务读取；
  * 跨任务共享，必须加 volatile 防止编译器优化缓存 */
 static volatile uint8_t s_led_on = 0U;
 static volatile uint8_t s_buzzer_on = 0U;
 
-/* 触摸任务翻转语言和温度单位，显示任务读取；DHT 任务提供温湿度 */
+/* 显示任务负责翻转语言和温度单位；DHT 任务提供温湿度 */
 static volatile uint8_t s_ui_language = DISPLAY_LANG_CN;
 static volatile uint8_t s_ui_unit = DISPLAY_UNIT_C;
 static volatile uint8_t s_dht_temp = 0U;
 static volatile uint8_t s_dht_humi = 0U;
 static volatile uint8_t s_dht_valid = 0U;
 static volatile uint32_t s_step_count = 0U;
+static volatile uint8_t s_wifi_status = WIFI_STATUS_INIT;
 
 /* 串口发送互斥量，避免 DHT11 数据与命令回显交错 */
 static SemaphoreHandle_t s_uart_mutex = 0;
+
+typedef struct
+{
+    uint16_t x;
+    uint16_t y;
+} UI_TouchEvent;
+
+typedef struct
+{
+    char ssid[33];
+    char password[65];
+} WiFiRequest;
+
+static QueueHandle_t s_ui_touch_queue = 0;
+static QueueHandle_t s_wifi_request_queue = 0;
 
 static void DHT11_SendUART(uint8_t temp, uint8_t humi, uint8_t valid)
 {
@@ -350,56 +369,128 @@ static void Task_MPU6050(void *arg)
     }
 }
 
-/* 触摸任务：中文按钮翻转中/英文，华氏按钮翻转摄氏/华氏 */
+static void WiFi_Log(const char *text)
+{
+    xSemaphoreTake(s_uart_mutex, portMAX_DELAY);
+    UART_SendString(text);
+    xSemaphoreGive(s_uart_mutex);
+}
+
+/* ESP8266 任务：启动 AT 模块，接收屏幕提交的 WiFi 配置并连接 */
+static void Task_WiFi(void *arg)
+{
+    WiFiRequest request;
+    uint8_t esp_ready = 0U;
+
+    (void)arg;
+
+    if (ESP8266_Init() != 0U)
+    {
+        esp_ready = 1U;
+        s_wifi_status = (ESP8266_IsJoined() != 0U) ?
+                        WIFI_STATUS_CONNECTED : WIFI_STATUS_READY;
+        WiFi_Log("ESP8266 ready\r\n");
+    }
+    else
+    {
+        s_wifi_status = WIFI_STATUS_NO_ESP;
+        WiFi_Log("ESP8266 not found\r\n");
+    }
+
+    for (;;)
+    {
+        if (xQueueReceive(s_wifi_request_queue, &request,
+                          pdMS_TO_TICKS(100U)) == pdPASS)
+        {
+            if (esp_ready == 0U)
+            {
+                if (ESP8266_Init() != 0U)
+                {
+                    esp_ready = 1U;
+                }
+                else
+                {
+                    s_wifi_status = WIFI_STATUS_NO_ESP;
+                    WiFi_Log("ESP8266 not found\r\n");
+                    continue;
+                }
+            }
+
+            s_wifi_status = WIFI_STATUS_CONNECTING;
+            if (ESP8266_Connect(request.ssid, request.password) != 0U)
+            {
+                s_wifi_status = WIFI_STATUS_CONNECTED;
+                WiFi_Log("WiFi connected\r\n");
+            }
+            else
+            {
+                esp_ready = 0U;
+                s_wifi_status = WIFI_STATUS_FAILED;
+                WiFi_Log("WiFi connect failed\r\n");
+            }
+        }
+    }
+}
+
+/* 触摸任务：去抖后把触摸坐标发送给显示任务 */
 static void Task_Touch(void *arg)
 {
-    uint8_t raw;
-    uint8_t last_raw = 0U;
-    uint8_t stable = 0U;
-    uint8_t last_action = 0U;
+    uint16_t raw_x;
+    uint16_t raw_y;
+    int32_t x;
+    int32_t y;
+    uint8_t down;
+    uint8_t last_down = 0U;
+    uint8_t stable_count = 0U;
+    uint8_t sent = 0U;
+    UI_TouchEvent event;
+
     (void)arg;
 
     for (;;)
     {
-        raw = Touch_GetButton();
+        down = Touch_GetPoint(&raw_x, &raw_y, &x, &y);
 
-        if (raw == last_raw)
+        if (down != 0U)
         {
-            if (raw != stable)
+            if (last_down == 0U)
             {
-                stable = raw;
+                stable_count = 0U;
+                sent = 0U;
             }
+
+            if (stable_count < 2U)
+            {
+                stable_count++;
+            }
+
+            if ((stable_count >= 2U) && (sent == 0U))
+            {
+                event.x = (uint16_t)x;
+                event.y = (uint16_t)y;
+                if (xQueueSend(s_ui_touch_queue, &event, 0) == pdPASS)
+                {
+                    sent = 1U;
+                }
+            }
+
+            last_down = 1U;
         }
         else
         {
-            last_raw = raw;
-        }
-
-        if ((stable != 0U) && (stable != last_action))
-        {
-            if (stable == 1U)
-            {
-                s_ui_language ^= 1U;      /* 中文 <-> English */
-            }
-            else if (stable == 2U)
-            {
-                s_ui_unit ^= 1U;          /* 摄氏度 <-> 华氏度 */
-            }
-
-            last_action = stable;
-        }
-        else if (stable == 0U)
-        {
-            last_action = 0U;
+            last_down = 0U;
+            stable_count = 0U;
+            sent = 0U;
         }
 
         vTaskDelay(pdMS_TO_TICKS(20U));
     }
 }
 
-/* 显示任务：唯一操作 LCD 的任务，负责界面切换和数值刷新 */
+/* 显示任务：唯一操作 LCD 的任务，管理数据页和 WiFi 配置页 */
 static void Task_Display(void *arg)
 {
+    uint8_t page = 0U;                   /* 0=数据页，1=WiFi 配置页 */
     uint8_t language;
     uint8_t unit;
     uint8_t last_language = 0xFFU;
@@ -408,37 +499,117 @@ static void Task_Display(void *arg)
     uint8_t last_humi = 0U;
     uint8_t last_valid = 0xFFU;
     uint32_t last_steps = 0xFFFFFFFFU;
+    uint8_t last_wifi = 0xFFU;
+    UI_TouchEvent touch;
+    WiFiUI_Event event;
+    WiFiRequest request;
 
     (void)arg;
 
+    WiFiUI_Init();
+
     for (;;)
     {
+        while (xQueueReceive(s_ui_touch_queue, &touch, 0) == pdPASS)
+        {
+            if (page == 0U)
+            {
+                if ((touch.x >= DISPLAY_WIFI_BTN_X) &&
+                    (touch.x < (DISPLAY_WIFI_BTN_X + DISPLAY_WIFI_BTN_W)) &&
+                    (touch.y >= DISPLAY_WIFI_BTN_Y) &&
+                    (touch.y < (DISPLAY_WIFI_BTN_Y + DISPLAY_WIFI_BTN_H)))
+                {
+                    page = 1U;
+                    WiFiUI_Draw(s_wifi_status);
+                    last_wifi = s_wifi_status;
+                }
+                else if ((touch.y >= 260U) && (touch.y <= 305U))
+                {
+                    if ((touch.x >= 10U) && (touch.x <= 115U))
+                    {
+                        s_ui_language ^= 1U;      /* 中文 <-> English */
+                    }
+                    else if ((touch.x >= 125U) && (touch.x <= 230U))
+                    {
+                        s_ui_unit ^= 1U;          /* 摄氏度 <-> 华氏度 */
+                    }
+                }
+            }
+            else
+            {
+                event = WiFiUI_HandleTouch(touch.x, touch.y);
+
+                if (event == WIFI_UI_EVENT_BACK)
+                {
+                    page = 0U;
+                    last_language = 0xFFU;
+                    last_unit = 0xFFU;
+                }
+                else if (event == WIFI_UI_EVENT_CONNECT)
+                {
+                    if (s_wifi_status != WIFI_STATUS_CONNECTING)
+                    {
+                        strcpy(request.ssid, WiFiUI_GetSSID());
+                        strcpy(request.password, WiFiUI_GetPassword());
+                        (void)xQueueSend(s_wifi_request_queue, &request, 0);
+                    }
+                }
+                else if (event == WIFI_UI_EVENT_REDRAW)
+                {
+                    WiFiUI_Draw(s_wifi_status);
+                    last_wifi = s_wifi_status;
+                }
+            }
+        }
+
         language = s_ui_language;
         unit = s_ui_unit;
 
-        if ((language != last_language) || (unit != last_unit))
+        if (page == 0U)
         {
-            Display_DrawFrame(language, unit);
-            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid,
-                               s_step_count);
+            if ((language != last_language) || (unit != last_unit))
+            {
+                Display_DrawFrame(language, unit);
+                Display_DrawValues(language, unit, s_dht_temp, s_dht_humi,
+                                   s_dht_valid, s_step_count);
+                Display_DrawWiFiButton(s_wifi_status);
 
-            last_language = language;
-            last_unit = unit;
-            last_temp = s_dht_temp;
-            last_humi = s_dht_humi;
-            last_valid = s_dht_valid;
-            last_steps = s_step_count;
+                last_language = language;
+                last_unit = unit;
+                last_temp = s_dht_temp;
+                last_humi = s_dht_humi;
+                last_valid = s_dht_valid;
+                last_steps = s_step_count;
+                last_wifi = s_wifi_status;
+            }
+            else
+            {
+                if ((s_dht_temp != last_temp) || (s_dht_humi != last_humi) ||
+                    (s_dht_valid != last_valid) || (s_step_count != last_steps))
+                {
+                    Display_DrawValues(language, unit, s_dht_temp, s_dht_humi,
+                                       s_dht_valid, s_step_count);
+
+                    last_temp = s_dht_temp;
+                    last_humi = s_dht_humi;
+                    last_valid = s_dht_valid;
+                    last_steps = s_step_count;
+                }
+
+                if (s_wifi_status != last_wifi)
+                {
+                    Display_DrawWiFiButton(s_wifi_status);
+                    last_wifi = s_wifi_status;
+                }
+            }
         }
-        else if ((s_dht_temp != last_temp) || (s_dht_humi != last_humi) ||
-                 (s_dht_valid != last_valid) || (s_step_count != last_steps))
+        else
         {
-            Display_DrawValues(language, unit, s_dht_temp, s_dht_humi, s_dht_valid,
-                               s_step_count);
-
-            last_temp = s_dht_temp;
-            last_humi = s_dht_humi;
-            last_valid = s_dht_valid;
-            last_steps = s_step_count;
+            if (s_wifi_status != last_wifi)
+            {
+                WiFiUI_Draw(s_wifi_status);
+                last_wifi = s_wifi_status;
+            }
         }
 
         vTaskDelay(pdMS_TO_TICKS(20U));
@@ -449,6 +620,22 @@ void AppTasks_Start(void)
 {
     s_uart_mutex = xSemaphoreCreateMutex();
     if (s_uart_mutex == 0)
+    {
+        while (1)
+        {
+        }
+    }
+
+    s_ui_touch_queue = xQueueCreate(8U, sizeof(UI_TouchEvent));
+    if (s_ui_touch_queue == 0)
+    {
+        while (1)
+        {
+        }
+    }
+
+    s_wifi_request_queue = xQueueCreate(1U, sizeof(WiFiRequest));
+    if (s_wifi_request_queue == 0)
     {
         while (1)
         {
@@ -490,6 +677,13 @@ void AppTasks_Start(void)
         }
     }
 
+    if (xTaskCreate(Task_WiFi, "WIFI", 384U, 0, 2U, 0) != pdPASS)
+    {
+        while (1)
+        {
+        }
+    }
+
     if (xTaskCreate(Task_MPU6050, "MPU", 256U, 0, 2U, 0) != pdPASS)
     {
         while (1)
@@ -504,7 +698,7 @@ void AppTasks_Start(void)
         }
     }
 
-    if (xTaskCreate(Task_Display, "DISPLAY", 256U, 0, 2U, 0) != pdPASS)
+    if (xTaskCreate(Task_Display, "DISPLAY", 384U, 0, 2U, 0) != pdPASS)
     {
         while (1)
         {

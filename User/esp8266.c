@@ -1,0 +1,275 @@
+#include "esp8266.h"
+
+#include "FreeRTOS.h"
+#include "task.h"
+
+#include "delay.h"
+#include "misc.h"
+#include <string.h>
+
+#define ESP8266_RX_BUFFER_SIZE      256U
+#define ESP8266_RX_BUFFER_MASK      (ESP8266_RX_BUFFER_SIZE - 1U)
+#define ESP8266_RESPONSE_MAX        512U
+
+static volatile uint8_t s_rx_buffer[ESP8266_RX_BUFFER_SIZE];
+static volatile uint16_t s_rx_head = 0U;
+static volatile uint16_t s_rx_tail = 0U;
+
+static char s_response[ESP8266_RESPONSE_MAX];
+static uint8_t s_joined = 0U;
+
+static void ESP8266_UART_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+    USART_InitTypeDef usart;
+    NVIC_InitTypeDef nvic;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART3, ENABLE);
+
+    /* PB10 -> USART3_TX */
+    gpio.GPIO_Pin = GPIO_Pin_10;
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOB, &gpio);
+
+    /* PB11 <- USART3_RX */
+    gpio.GPIO_Pin = GPIO_Pin_11;
+    gpio.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_Init(GPIOB, &gpio);
+
+    /* PB8 = CH_PD，PB9 = RST */
+    gpio.GPIO_Pin = GPIO_Pin_8 | GPIO_Pin_9;
+    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOB, &gpio);
+
+    usart.USART_BaudRate = 115200U;
+    usart.USART_WordLength = USART_WordLength_8b;
+    usart.USART_StopBits = USART_StopBits_1;
+    usart.USART_Parity = USART_Parity_No;
+    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
+    USART_Init(USART3, &usart);
+
+    s_rx_head = 0U;
+    s_rx_tail = 0U;
+
+    USART_ClearITPendingBit(USART3, USART_IT_RXNE);
+    USART_ITConfig(USART3, USART_IT_RXNE, ENABLE);
+
+    nvic.NVIC_IRQChannel = USART3_IRQn;
+    nvic.NVIC_IRQChannelPreemptionPriority = 6U;
+    nvic.NVIC_IRQChannelSubPriority = 0U;
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);
+
+    USART_Cmd(USART3, ENABLE);
+}
+
+static void ESP8266_ResetHardware(void)
+{
+    /* 先关掉模块，拉低 RST，再重新上电并释放复位 */
+    GPIO_ResetBits(GPIOB, GPIO_Pin_8);    /* CH_PD low */
+    GPIO_ResetBits(GPIOB, GPIO_Pin_9);    /* RST low */
+    Delay_a(80U);
+
+    GPIO_SetBits(GPIOB, GPIO_Pin_8);      /* CH_PD high */
+    Delay_a(30U);
+    GPIO_SetBits(GPIOB, GPIO_Pin_9);      /* RST high */
+    Delay_a(900U);                        /* 等 ESP8266 启动并进入 AT 状态 */
+}
+
+static void ESP8266_SendString(const char *str)
+{
+    while (*str != '\0')
+    {
+        while (USART_GetFlagStatus(USART3, USART_FLAG_TXE) == RESET)
+        {
+        }
+        USART_SendData(USART3, (uint16_t)(*str));
+        str++;
+    }
+}
+
+static void ESP8266_RxClear(void)
+{
+    taskENTER_CRITICAL();
+    s_rx_tail = s_rx_head;
+    taskEXIT_CRITICAL();
+}
+
+static uint8_t ESP8266_GetByte(uint8_t *data)
+{
+    if (s_rx_tail == s_rx_head)
+    {
+        return 0U;
+    }
+
+    *data = s_rx_buffer[s_rx_tail];
+    s_rx_tail = (uint16_t)((s_rx_tail + 1U) & ESP8266_RX_BUFFER_MASK);
+    return 1U;
+}
+
+/*
+ * 发送一条 AT 指令并等待响应。
+ * 返回 1：响应中出现 ok_token；
+ * 返回 0：出现 fail_token/fail2、超时或发送失败。
+ */
+static uint8_t ESP8266_Command(const char *command,
+                               const char *ok_token,
+                               const char *fail_token,
+                               const char *fail2_token,
+                               uint32_t timeout_ms)
+{
+    uint16_t len = 0U;
+    uint8_t ch;
+    uint32_t start;
+
+    ESP8266_RxClear();
+    s_response[0] = '\0';
+
+    ESP8266_SendString(command);
+    ESP8266_SendString("\r\n");
+
+    start = (uint32_t)xTaskGetTickCount();
+
+    for (;;)
+    {
+        while (ESP8266_GetByte(&ch) != 0U)
+        {
+            if (len < (ESP8266_RESPONSE_MAX - 1U))
+            {
+                s_response[len++] = (char)ch;
+                s_response[len] = '\0';
+            }
+        }
+
+        if ((ok_token != 0) && (strstr(s_response, ok_token) != 0))
+        {
+            return 1U;
+        }
+
+        if ((fail_token != 0) && (strstr(s_response, fail_token) != 0))
+        {
+            return 0U;
+        }
+
+        if ((fail2_token != 0) && (strstr(s_response, fail2_token) != 0))
+        {
+            return 0U;
+        }
+
+        if ((uint32_t)(xTaskGetTickCount() - start) >= timeout_ms)
+        {
+            return 0U;
+        }
+
+        vTaskDelay(1U);
+    }
+}
+
+void USART3_IRQHandler(void)
+{
+    uint8_t data;
+    uint16_t next;
+
+    if (USART_GetITStatus(USART3, USART_IT_RXNE) != RESET)
+    {
+        data = (uint8_t)USART_ReceiveData(USART3);
+        next = (uint16_t)((s_rx_head + 1U) & ESP8266_RX_BUFFER_MASK);
+
+        if (next != s_rx_tail)
+        {
+            s_rx_buffer[s_rx_head] = data;
+            s_rx_head = next;
+        }
+    }
+
+    if (USART_GetFlagStatus(USART3, USART_FLAG_ORE) != RESET)
+    {
+        (void)USART_ReceiveData(USART3);
+    }
+}
+
+uint8_t ESP8266_Init(void)
+{
+    uint8_t i;
+    uint8_t ok;
+
+    ESP8266_UART_Init();
+    ESP8266_ResetHardware();
+
+    ok = 0U;
+    for (i = 0U; i < 12U; i++)
+    {
+        if (ESP8266_Command("AT", "OK", "ERROR", 0, 500U) != 0U)
+        {
+            ok = 1U;
+            break;
+        }
+        Delay_a(200U);
+    }
+
+    if (ok == 0U)
+    {
+        return 0U;
+    }
+
+    (void)ESP8266_Command("ATE0", "OK", "ERROR", 0, 500U);
+
+    if (ESP8266_Command("AT+CWMODE=1", "OK", "ERROR", 0, 1500U) == 0U)
+    {
+        return 0U;
+    }
+
+    (void)ESP8266_Command("AT+CWAUTOCONN=1", "OK", "ERROR", 0, 1000U);
+
+    s_joined = 0U;
+    if (ESP8266_Command("AT+CWJAP?", "+CWJAP:", "No AP", "ERROR", 1500U) != 0U)
+    {
+        s_joined = 1U;
+    }
+
+    return 1U;
+}
+
+uint8_t ESP8266_Connect(const char *ssid, const char *password)
+{
+    char command[200];
+
+    if ((ssid == 0) || (ssid[0] == '\0'))
+    {
+        return 0U;
+    }
+
+    if (password == 0)
+    {
+        password = "";
+    }
+
+    /* 先断开会话，保证重新提交凭据时不会沿用旧 AP */
+    (void)ESP8266_Command("AT+CWQAP", "OK", "ERROR", 0, 1500U);
+
+    /* AT+CWJAP="ssid","password" */
+    strcpy(command, "AT+CWJAP=\"");
+    strcat(command, ssid);
+    strcat(command, "\",\"");
+    strcat(command, password);
+    strcat(command, "\"");
+
+    /* 超时设长一些，AT 固件连接路由器可能需要十几秒 */
+    if (ESP8266_Command(command, "OK", "FAIL", "ERROR", 25000U) != 0U)
+    {
+        s_joined = 1U;
+        return 1U;
+    }
+
+    s_joined = 0U;
+    return 0U;
+}
+
+uint8_t ESP8266_IsJoined(void)
+{
+    return s_joined;
+}
