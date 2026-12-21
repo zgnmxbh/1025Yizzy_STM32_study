@@ -211,4 +211,3 @@ void 											LCD_GetColors										(uint16_t *TextColor, uint16_t *BackColor
 
 #endif /* __BSP_ILI9341_ILI9341_H */
 
-

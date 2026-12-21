@@ -1,7 +1,7 @@
 #include "touch.h"
 #include "delay.h"
 
-/* 3.2 寸屏模式 6 的 XPT2046 校准系数（野火官方默认值） */
+/* 这块 3.2 寸屏的触摸板与显示方向横向相反，使用模式 6 校准系数 */
 #define TOUCH_DX_X          (-1848L)
 #define TOUCH_DX_Y          (66984L)
 #define TOUCH_DX_OFFSET     (-12807136L)
@@ -173,6 +173,48 @@ void Touch_Init(void)
     Touch_MOSI_Low();
 }
 
+uint8_t Touch_GetPoint(uint16_t *raw_x, uint16_t *raw_y,
+                       int32_t *x, int32_t *y)
+{
+    uint16_t rx;
+    uint16_t ry;
+    int32_t px;
+    int32_t py;
+
+    if (Touch_ReadRaw(&rx, &ry) == 0U)
+    {
+        return 0U;
+    }
+
+    px = (TOUCH_DX_X * (int32_t)rx + TOUCH_DX_Y * (int32_t)ry +
+          TOUCH_DX_OFFSET) / 1000000L;
+    py = (TOUCH_DY_X * (int32_t)rx + TOUCH_DY_Y * (int32_t)ry +
+          TOUCH_DY_OFFSET) / 1000000L;
+
+    if (px < 0)
+    {
+        px = 0;
+    }
+    if (px > 239)
+    {
+        px = 239;
+    }
+    if (py < 0)
+    {
+        py = 0;
+    }
+    if (py > 319)
+    {
+        py = 319;
+    }
+
+    *raw_x = rx;
+    *raw_y = ry;
+    *x = px;
+    *y = py;
+    return 1U;
+}
+
 uint8_t Touch_GetButton(void)
 {
     uint16_t raw_x;
@@ -180,31 +222,9 @@ uint8_t Touch_GetButton(void)
     int32_t x;
     int32_t y;
 
-    if (Touch_ReadRaw(&raw_x, &raw_y) == 0U)
+    if (Touch_GetPoint(&raw_x, &raw_y, &x, &y) == 0U)
     {
         return 0U;
-    }
-
-    x = (TOUCH_DX_X * (int32_t)raw_x + TOUCH_DX_Y * (int32_t)raw_y +
-         TOUCH_DX_OFFSET) / 1000000L;
-    y = (TOUCH_DY_X * (int32_t)raw_x + TOUCH_DY_Y * (int32_t)raw_y +
-         TOUCH_DY_OFFSET) / 1000000L;
-
-    if (x < 0)
-    {
-        x = 0;
-    }
-    if (x > 239)
-    {
-        x = 239;
-    }
-    if (y < 0)
-    {
-        y = 0;
-    }
-    if (y > 319)
-    {
-        y = 319;
     }
 
     if ((y >= TOUCH_BTN_Y_MIN) && (y <= TOUCH_BTN_Y_MAX))

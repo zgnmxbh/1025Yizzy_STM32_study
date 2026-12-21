@@ -16,6 +16,7 @@
 
 #include "bsp_ili9341_lcd.h"
 #include "fonts.h"
+#include "delay.h"
 
 //根据液晶扫描方向而变化的XY像素宽度
 //调用ILI9341_GramScan函数设置方向时会自动更改
@@ -26,7 +27,7 @@ uint16_t LCD_Y_LENGTH = ILI9341_MORE_PIXEL;
 //参数可选值为0-7
 //调用ILI9341_GramScan函数设置方向时会自动更改
 //LCD刚初始化完成时会使用本默认值
-uint8_t LCD_SCAN_MODE = 6;
+uint8_t LCD_SCAN_MODE = 4;
 
 //保存液晶屏驱动ic的 ID
 uint16_t lcdid = LCDID_UNKNOWN;
@@ -228,9 +229,9 @@ static void ILI9341_FSMC_Config ( void )
 	RCC_AHBPeriphClockCmd ( RCC_AHBPeriph_FSMC, ENABLE );
 
 	//地址建立时间（ADDSET）为1个HCLK 2/72M=28ns
-	readWriteTiming.FSMC_AddressSetupTime      = 0x01;	 //地址建立时间
+	readWriteTiming.FSMC_AddressSetupTime      = 0x02;	 //地址建立时间
 	//数据保持时间（DATAST）+ 1个HCLK = 5/72M=70ns	
-	readWriteTiming.FSMC_DataSetupTime         = 0x04;	 //数据建立时间
+	readWriteTiming.FSMC_DataSetupTime         = 0x0F;	 //数据建立时间
 	//选择控制的模式
 	//模式B,异步NOR FLASH模式，与ILI9341的8080时序匹配
 	readWriteTiming.FSMC_AccessMode            = FSMC_AccessMode_B;	
@@ -430,18 +431,18 @@ static void ILI9341_REG_Config ( void )
     ILI9341_Write_Data ( 0x01 );
     ILI9341_Write_Data ( 0x3F );
     
-    /*  Pixel Format Set (3Ah)  */
-    DEBUG_DELAY ();
+    /* Sleep Out (11h)  */
+    ILI9341_Write_Cmd ( 0x11 );
+    Delay_a ( 250U );                 /* 等液晶退出休眠 */
+    
+    /* 在退出休眠后再设置像素格式，部分屏幕在休眠中写入会丢失 */
     ILI9341_Write_Cmd ( 0x3a ); 
     ILI9341_Write_Data ( 0x55 );
-    
-    /* Sleep Out (11h)  */
-    ILI9341_Write_Cmd ( 0x11 );	
-    ILI9341_Delay ( 0xAFFf<<2 );
-    DEBUG_DELAY ();
+    Delay_a ( 20U );
     
     /* Display ON (29h) */
     ILI9341_Write_Cmd ( 0x29 ); 
+    Delay_a ( 20U );
 	}
   
   else if(lcdid == LCDID_ST7789V)
@@ -621,8 +622,17 @@ void ILI9341_Init ( void )
 	ILI9341_Rst ();
 	ILI9341_REG_Config ();
 	
-	//设置默认扫描方向，其中 6 模式为大部分液晶例程的默认显示方向  
+	//设置扫描方向
 	ILI9341_GramScan(LCD_SCAN_MODE);
+
+	/* 部分屏幕在设置窗口/扫描方向后仍停在休眠，唤醒后再设一次 RGB565 */
+	ILI9341_Write_Cmd ( 0x11 );
+	Delay_a ( 250U );
+	ILI9341_Write_Cmd ( 0x3a );
+	ILI9341_Write_Data ( 0x55 );
+	Delay_a ( 20U );
+	ILI9341_Write_Cmd ( 0x29 );
+	Delay_a ( 20U );
 }
 
 
@@ -681,7 +691,6 @@ uint16_t ILI9341_ReadID(void)
   
 	return LCDID_UNKNOWN;
 }
-
 
 /**
  * @brief  ILI9341 软件复位
@@ -1389,6 +1398,3 @@ void LCD_ClearLine(uint16_t Line)
 
 }
 /*********************end of file*************************/
-
-
-

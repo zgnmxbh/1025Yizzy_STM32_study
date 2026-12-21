@@ -17,6 +17,8 @@
  *   2 = 右下方“华氏”按钮
  */
 void Touch_Init(void);
+uint8_t Touch_GetPoint(uint16_t *raw_x, uint16_t *raw_y,
+                       int32_t *x, int32_t *y);
 uint8_t Touch_GetButton(void);
 
 #endif /* __TOUCH_H */

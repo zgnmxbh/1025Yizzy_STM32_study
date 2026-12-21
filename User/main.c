@@ -22,16 +22,21 @@
 #include "bsp_ili9341_lcd.h"
 
 /* 把 16 位数据以十六进制通过串口输出 */
-static void UART_SendHex16(uint16_t value)
+static void UART_SendHex16Value(uint16_t value)
 {
     static const char hex[] = "0123456789ABCDEF";
 
-    UART_SendString("LCD ID: 0x");
     UART_SendByte((uint8_t)hex[(value >> 12) & 0x0FU]);
     UART_SendByte((uint8_t)hex[(value >> 8) & 0x0FU]);
     UART_SendByte((uint8_t)hex[(value >> 4) & 0x0FU]);
     UART_SendByte((uint8_t)hex[value & 0x0FU]);
     UART_SendString("\r\n");
+}
+
+static void UART_SendHex16(uint16_t value)
+{
+    UART_SendString("LCD ID: 0x");
+    UART_SendHex16Value(value);
 }
 #endif
 

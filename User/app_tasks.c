@@ -357,7 +357,6 @@ static void Task_Touch(void *arg)
     uint8_t last_raw = 0U;
     uint8_t stable = 0U;
     uint8_t last_action = 0U;
-
     (void)arg;
 
     for (;;)
