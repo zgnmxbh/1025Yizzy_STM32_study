@@ -48,6 +48,9 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
   （数字页时变绿并显示 `abc`，点它返回字母）；`DEL` 删除、`CONNECT` 连接、`BACK` 返回。
   密码框显示明文（不使用 `*` 遮挡），方便核对输入是否出错。
   底部功能键改为更大、连续的触控区域；键盘四周增加少量触摸容差，减少按偏。
+- 上电后先显示 **触摸校准** 界面：4 列 × 3 行共 12 个点，必须按红色高亮顺序逐个触摸；
+  固件用最小二乘拟合 X/Y 方向的两组仿射系数（比原来的固定系数更准），成功后自动进入主界面。
+  每次上电都会重新校准，当前不写内部 Flash；校准过程/结果会通过串口输出。
 - `User/ui_bundle.c`：从 MQTT retained notify 的 `bundle_b64` 解码界面 JSON，校验 bytes/sha256/schema/version；
   支持 text / metric / progress / divider，渲染在屏幕顶部 240×240，底部保留 LOCAL/WiFi 系统工具条。
   失败保留旧界面；重启后由 retained notify 重新同步。

@@ -9,6 +9,12 @@
 #define TOUCH_DY_Y          (-805L)
 #define TOUCH_DY_OFFSET     (333395386L)
 
+static TouchCalibration s_cal =
+{
+    TOUCH_DX_X, TOUCH_DX_Y, TOUCH_DX_OFFSET,
+    TOUCH_DY_X, TOUCH_DY_Y, TOUCH_DY_OFFSET
+};
+
 /* 屏幕底部两个按钮的区域 */
 #define TOUCH_BTN_Y_MIN     255U
 #define TOUCH_BTN_Y_MAX     310U
@@ -186,10 +192,12 @@ uint8_t Touch_GetPoint(uint16_t *raw_x, uint16_t *raw_y,
         return 0U;
     }
 
-    px = (TOUCH_DX_X * (int32_t)rx + TOUCH_DX_Y * (int32_t)ry +
-          TOUCH_DX_OFFSET) / 1000000L;
-    py = (TOUCH_DY_X * (int32_t)rx + TOUCH_DY_Y * (int32_t)ry +
-          TOUCH_DY_OFFSET) / 1000000L;
+    px = (int32_t)(((int64_t)s_cal.x_rx * (int64_t)rx +
+                    (int64_t)s_cal.x_ry * (int64_t)ry +
+                    (int64_t)s_cal.x_offset) / 1000000LL);
+    py = (int32_t)(((int64_t)s_cal.y_rx * (int64_t)rx +
+                    (int64_t)s_cal.y_ry * (int64_t)ry +
+                    (int64_t)s_cal.y_offset) / 1000000LL);
 
     if (px < 0)
     {
@@ -213,6 +221,19 @@ uint8_t Touch_GetPoint(uint16_t *raw_x, uint16_t *raw_y,
     *x = px;
     *y = py;
     return 1U;
+}
+
+uint8_t Touch_ReadRawPoint(uint16_t *raw_x, uint16_t *raw_y)
+{
+    return Touch_ReadRaw(raw_x, raw_y);
+}
+
+void Touch_SetCalibration(const TouchCalibration *calibration)
+{
+    if (calibration != 0)
+    {
+        s_cal = *calibration;
+    }
 }
 
 uint8_t Touch_GetButton(void)

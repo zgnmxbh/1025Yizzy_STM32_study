@@ -11,6 +11,7 @@
 #include "dht11.h"
 #include "display.h"
 #include "touch.h"
+#include "touch_cal.h"
 #include "app_tasks.h"
 
 /* 调试诊断输出：默认关闭，需要看 LCD ID 时改成 1 */
@@ -58,6 +59,7 @@ int main(void)
     UART_SendHex16(ILI9341_ReadID());
 #endif
     Touch_Init();                    /* 3.2 寸电阻触摸屏 XPT2046 */
+    TouchCalibration_Run();          /* 上电后 4x3 点阵，依次触摸 12 点重新校准 */
 
     AppTasks_Start();                /* 创建全部 FreeRTOS 子任务 */
     vTaskStartScheduler();           /* 启动 FreeRTOS 调度器 */

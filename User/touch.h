@@ -21,4 +21,18 @@ uint8_t Touch_GetPoint(uint16_t *raw_x, uint16_t *raw_y,
                        int32_t *x, int32_t *y);
 uint8_t Touch_GetButton(void);
 
+/* 运行时仿射校准：x = x_rx*rx + x_ry*ry + x_offset，系数放大 1e6。 */
+typedef struct
+{
+    int32_t x_rx;
+    int32_t x_ry;
+    int32_t x_offset;
+    int32_t y_rx;
+    int32_t y_ry;
+    int32_t y_offset;
+} TouchCalibration;
+
+uint8_t Touch_ReadRawPoint(uint16_t *raw_x, uint16_t *raw_y);
+void Touch_SetCalibration(const TouchCalibration *calibration);
+
 #endif /* __TOUCH_H */

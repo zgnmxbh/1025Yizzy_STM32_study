@@ -571,6 +571,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\telemetry.c</FilePath>
             </File>
+            <File>
+              <FileName>touch_cal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\touch_cal.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
