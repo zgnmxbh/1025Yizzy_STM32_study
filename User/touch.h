@@ -35,4 +35,6 @@ typedef struct
 uint8_t Touch_ReadRawPoint(uint16_t *raw_x, uint16_t *raw_y);
 void Touch_SetCalibration(const TouchCalibration *calibration);
 
+void TouchCalibration_Run(void);
+
 #endif /* __TOUCH_H */

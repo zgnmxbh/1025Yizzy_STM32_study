@@ -11,7 +11,6 @@
 #include "dht11.h"
 #include "display.h"
 #include "touch.h"
-#include "touch_cal.h"
 #include "app_tasks.h"
 
 /* 调试诊断输出：默认关闭，需要看 LCD ID 时改成 1 */
