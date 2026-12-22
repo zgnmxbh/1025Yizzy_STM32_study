@@ -5,6 +5,13 @@
 void Delay_Init(void)
 {
     SystemCoreClockUpdate();                 /* 确认系统时钟 */
+
+    /* 上电校准发生在 FreeRTOS 调度器启动之前，而 Touch_ReadADC 会调用
+     * Delay_us()；它依赖 SysTick 计数器。这里先让 SysTick 只计数、不产生
+     * 中断，等 vTaskStartScheduler() 内部会重新配置为正常的 1ms 节拍。 */
+    SysTick->LOAD = (uint32_t)(SystemCoreClock / 1000U) - 1U;
+    SysTick->VAL = 0U;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 }
 
 uint32_t Delay_GetTick(void)
