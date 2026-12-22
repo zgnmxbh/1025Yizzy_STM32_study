@@ -9,7 +9,7 @@
 
 #define ESP8266_RX_BUFFER_SIZE      256U
 #define ESP8266_RX_BUFFER_MASK      (ESP8266_RX_BUFFER_SIZE - 1U)
-#define ESP8266_RESPONSE_MAX        512U
+#define ESP8266_RESPONSE_MAX        4096U
 
 static volatile uint8_t s_rx_buffer[ESP8266_RX_BUFFER_SIZE];
 static volatile uint16_t s_rx_head = 0U;
@@ -17,6 +17,8 @@ static volatile uint16_t s_rx_tail = 0U;
 
 static char s_response[ESP8266_RESPONSE_MAX];
 static uint8_t s_joined = 0U;
+static WiFiScanResult s_scan_results[ESP8266_SCAN_MAX];
+static uint8_t s_scan_count = 0U;
 
 static void ESP8266_UART_Init(void)
 {
@@ -378,4 +380,216 @@ void ESP8266_ExitTransparent(void)
     ESP8266_RxClear();
     (void)ESP8266_Command("AT+CIPMODE=0", "OK", "ERROR", 0, 1500U);
     (void)ESP8266_Command("AT+CIPCLOSE", "OK", "ERROR", 0, 1500U);
+}
+
+static uint8_t ESP8266_HexValue(char c)
+{
+    if ((c >= '0') && (c <= '9')) return (uint8_t)(c - '0');
+    if ((c >= 'a') && (c <= 'f')) return (uint8_t)(c - 'a' + 10);
+    if ((c >= 'A') && (c <= 'F')) return (uint8_t)(c - 'A' + 10);
+    return 0xFFU;
+}
+
+static void ESP8266_ScanAdd(const char *ssid, int rssi, uint8_t secure)
+{
+    uint8_t i;
+    int8_t value;
+    uint8_t weakest = 0U;
+
+    if (ssid[0] == '\0')
+    {
+        return;
+    }
+
+    /* AT+CWJAP 字符串不支持任意转义；跳过含引号/反斜杠/控制字符的 SSID。 */
+    for (i = 0U; ssid[i] != '\0'; i++)
+    {
+        unsigned char c = (unsigned char)ssid[i];
+        if ((c < 32U) || (c == '"') || (c == '\\'))
+        {
+            return;
+        }
+    }
+
+    if (rssi < -128) rssi = -128;
+    if (rssi > 0) rssi = 0;
+    value = (int8_t)rssi;
+
+    /* 同一 SSID 可能有多个 AP：保留信号最强的一条。 */
+    for (i = 0U; i < s_scan_count; i++)
+    {
+        if (strcmp(s_scan_results[i].ssid, ssid) == 0)
+        {
+            if (value > s_scan_results[i].rssi)
+            {
+                s_scan_results[i].rssi = value;
+            }
+            if (secure != 0U)
+            {
+                s_scan_results[i].secure = 1U;
+            }
+            return;
+        }
+    }
+
+    if (s_scan_count < ESP8266_SCAN_MAX)
+    {
+        strncpy(s_scan_results[s_scan_count].ssid, ssid, 32U);
+        s_scan_results[s_scan_count].ssid[32] = '\0';
+        s_scan_results[s_scan_count].rssi = value;
+        s_scan_results[s_scan_count].secure = (secure != 0U) ? 1U : 0U;
+        s_scan_count++;
+        return;
+    }
+
+    for (i = 1U; i < s_scan_count; i++)
+    {
+        if (s_scan_results[i].rssi < s_scan_results[weakest].rssi)
+        {
+            weakest = i;
+        }
+    }
+    if (value > s_scan_results[weakest].rssi)
+    {
+        strncpy(s_scan_results[weakest].ssid, ssid, 32U);
+        s_scan_results[weakest].ssid[32] = '\0';
+        s_scan_results[weakest].rssi = value;
+        s_scan_results[weakest].secure = (secure != 0U) ? 1U : 0U;
+    }
+}
+
+static void ESP8266_ParseScanResponse(void)
+{
+    const char *p = s_response;
+
+    while ((p = strstr(p, "+CWLAP:(")) != 0)
+    {
+        const char *q = p + 8;      /* after "+CWLAP:(" */
+        uint8_t enc = 0U;
+        uint8_t secure;
+        char ssid[33];
+        uint8_t slen = 0U;
+        int rssi = 0;
+        int sign = 1;
+
+        while ((*q >= '0') && (*q <= '9'))
+        {
+            enc = (uint8_t)(enc * 10U + (uint8_t)(*q - '0'));
+            q++;
+        }
+        secure = (enc != 0U) ? 1U : 0U;
+
+        while ((*q != '\0') && (*q != ',')) q++;
+        if (*q == ',') q++;
+        if (*q != '"')
+        {
+            p = q;
+            continue;
+        }
+        q++;
+
+        while ((*q != '\0') && (*q != '"'))
+        {
+            char c;
+
+            if ((*q == '\\') && (q[1] != '\0'))
+            {
+                q++;
+                if ((*q == 'x') && (q[1] != '\0') && (q[2] != '\0') &&
+                    (ESP8266_HexValue(q[1]) != 0xFFU) &&
+                    (ESP8266_HexValue(q[2]) != 0xFFU))
+                {
+                    c = (char)((ESP8266_HexValue(q[1]) << 4) | ESP8266_HexValue(q[2]));
+                    q += 3;
+                }
+                else if (*q == 'n') { c = '\n'; q++; }
+                else if (*q == 'r') { c = '\r'; q++; }
+                else if (*q == 't') { c = '\t'; q++; }
+                else
+                {
+                    c = *q;
+                    q++;
+                }
+            }
+            else
+            {
+                c = *q;
+                q++;
+            }
+
+            if (slen < 32U)
+            {
+                ssid[slen++] = c;
+            }
+        }
+        ssid[slen] = '\0';
+
+        if (*q == '"') q++;
+        if (*q == ',') q++;
+
+        if ((*q == '-') || (*q == '+'))
+        {
+            sign = (*q == '-') ? -1 : 1;
+            q++;
+        }
+        while ((*q >= '0') && (*q <= '9'))
+        {
+            rssi = rssi * 10 + (*q - '0');
+            q++;
+        }
+        rssi *= sign;
+
+        if (slen > 0U)
+        {
+            ESP8266_ScanAdd(ssid, rssi, secure);
+        }
+        p = q;
+    }
+}
+
+uint8_t ESP8266_ScanWiFi(void)
+{
+    uint8_t i;
+    uint8_t j;
+    WiFiScanResult tmp;
+
+    s_scan_count = 0U;
+
+    /* SSID 可以包含任意可打印字符；用行尾的 "OK\r\n" 避免把 SSID 里的
+     * 字母 O/K 误当成命令结束。 */
+    if (ESP8266_Command("AT+CWLAP", "OK\r\n", "ERROR\r\n", 0, 20000U) == 0U)
+    {
+        return 0U;
+    }
+
+    ESP8266_ParseScanResponse();
+
+    for (i = 0U; i < s_scan_count; i++)
+    {
+        for (j = (uint8_t)(i + 1U); j < s_scan_count; j++)
+        {
+            if (s_scan_results[j].rssi > s_scan_results[i].rssi)
+            {
+                tmp = s_scan_results[i];
+                s_scan_results[i] = s_scan_results[j];
+                s_scan_results[j] = tmp;
+            }
+        }
+    }
+
+    return 1U;
+}
+
+uint8_t ESP8266_GetScanCount(void)
+{
+    return s_scan_count;
+}
+
+const WiFiScanResult *ESP8266_GetScanResult(uint8_t index)
+{
+    if (index >= s_scan_count)
+    {
+        return 0;
+    }
+    return &s_scan_results[index];
 }

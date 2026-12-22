@@ -26,6 +26,20 @@ uint8_t ESP8266_Init(void);
 uint8_t ESP8266_Connect(const char *ssid, const char *password);
 uint8_t ESP8266_IsJoined(void);
 
+/* AT+CWLAP 最近的扫描结果（按信号由强到弱，最多 8 个可见 SSID） */
+#define ESP8266_SCAN_MAX        8U
+typedef struct
+{
+    char ssid[33];
+    int8_t rssi;
+    uint8_t secure;
+} WiFiScanResult;
+
+/* 只能在 ESP8266 命令模式（不是 MQTT 透传模式）下调用。 */
+uint8_t ESP8266_ScanWiFi(void);
+uint8_t ESP8266_GetScanCount(void);
+const WiFiScanResult *ESP8266_GetScanResult(uint8_t index);
+
 /* 进入 ESP8266 透传 TCP 模式，之后 USART3 的数据就是 TCP 原始字节 */
 uint8_t ESP8266_StartTransparentTCP(const char *host, uint16_t port);
 void ESP8266_ExitTransparent(void);

@@ -33,6 +33,20 @@
 #define WIFI_UI_PASS_TEXT_Y     106U
 #define WIFI_UI_BOX_H           22U
 
+#define WIFI_UI_TOP_BTN_X       152U
+#define WIFI_UI_TOP_BTN_Y       2U
+#define WIFI_UI_TOP_BTN_W       80U
+#define WIFI_UI_TOP_BTN_H       22U
+#define WIFI_UI_SCAN_Y0         48U
+#define WIFI_UI_SCAN_ROW_H      28U
+#define WIFI_UI_SCAN_ROWS       7U
+#define WIFI_UI_SCAN_BACK_X     8U
+#define WIFI_UI_SCAN_BACK_W     70U
+#define WIFI_UI_SCAN_UP_X       86U
+#define WIFI_UI_SCAN_UP_W       70U
+#define WIFI_UI_SCAN_DOWN_X     164U
+#define WIFI_UI_SCAN_DOWN_W     68U
+
 static const char s_key_lower[] = "abcdefghijklmnopqrstuvwxyz.-";
 static const char s_key_upper[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_@";
 static const char s_key_num[] = "0123456789!@#$%^&*()-_=+[]:;";
@@ -43,6 +57,12 @@ static uint8_t s_ssid_len = 0U;
 static uint8_t s_password_len = 0U;
 static uint8_t s_field = 0U;          /* 0=SSID, 1=password */
 static uint8_t s_key_page = 0U;       /* 0=abc, 1=ABC, 2=123 */
+static uint8_t s_scan_mode = 0U;      /* 0=键盘/输入，1=WiFi 列表 */
+static volatile uint8_t s_scan_state = 0U; /* 0=idle, 1=scanning, 2=done, 3=failed */
+static uint8_t s_scan_offset = 0U;
+static volatile uint8_t s_scan_count = 0U;
+static WiFiScanResult s_scan_results[ESP8266_SCAN_MAX];
+static volatile uint8_t s_scan_changed = 0U;
 
 static const char *WiFiUI_GetKeyPage(void)
 {
@@ -112,6 +132,124 @@ static void WiFiUI_DrawButton(uint16_t x, uint16_t w, const char *text)
     ILI9341_DispString_EN(tx, ty, (char *)text);
 }
 
+static void WiFiUI_DrawTopButton(const char *text)
+{
+    uint16_t text_w = (uint16_t)(strlen(text) * 8U);
+    uint16_t tx = (uint16_t)(WIFI_UI_TOP_BTN_X + ((WIFI_UI_TOP_BTN_W - text_w) / 2U));
+
+    LCD_SetColors(0x001FU, 0x001FU);
+    ILI9341_DrawRectangle(WIFI_UI_TOP_BTN_X, WIFI_UI_TOP_BTN_Y,
+                          WIFI_UI_TOP_BTN_W, WIFI_UI_TOP_BTN_H, 1U);
+    LCD_SetColors(WHITE, 0x001FU);
+    ILI9341_DrawRectangle(WIFI_UI_TOP_BTN_X, WIFI_UI_TOP_BTN_Y,
+                          WIFI_UI_TOP_BTN_W, WIFI_UI_TOP_BTN_H, 0U);
+    ILI9341_DispString_EN(tx, (uint16_t)(WIFI_UI_TOP_BTN_Y + 3U), (char *)text);
+}
+
+static void WiFiUI_DrawScanPage(void)
+{
+    uint8_t i;
+    uint8_t j;
+    uint8_t idx;
+    uint8_t n;
+    uint8_t v;
+    char text[40];
+    char signal[8];
+    const char *p;
+    const WiFiScanResult *r;
+    unsigned char c;
+
+    if (s_scan_state == 1U)
+    {
+        LCD_SetColors(WHITE, BLACK);
+        ILI9341_DispString_EN(8U, 76U, "Scanning...");
+        ILI9341_DispString_EN(8U, 100U, "Please wait");
+        return;
+    }
+
+    if (s_scan_state == 3U)
+    {
+        LCD_SetColors(RED, BLACK);
+        ILI9341_DispString_EN(8U, 76U, "Scan failed");
+        LCD_SetColors(WHITE, BLACK);
+        ILI9341_DispString_EN(8U, 100U, "Tap RESCAN to retry");
+        return;
+    }
+
+    if (s_scan_count == 0U)
+    {
+        LCD_SetColors(WHITE, BLACK);
+        ILI9341_DispString_EN(8U, 76U, "No WiFi found");
+        ILI9341_DispString_EN(8U, 100U, "Tap RESCAN to retry");
+        return;
+    }
+
+    for (i = 0U; i < WIFI_UI_SCAN_ROWS; i++)
+    {
+        idx = (uint8_t)(s_scan_offset + i);
+        if (idx >= s_scan_count)
+        {
+            break;
+        }
+        r = &s_scan_results[idx];
+        n = 0U;
+        if ((uint8_t)(idx + 1U) >= 10U)
+        {
+            text[n++] = (char)('0' + ((idx + 1U) / 10U));
+            text[n++] = (char)('0' + ((idx + 1U) % 10U));
+        }
+        else
+        {
+            text[n++] = ' ';
+            text[n++] = (char)('0' + (idx + 1U));
+        }
+        text[n++] = '.';
+        text[n++] = ' ';
+
+        p = r->ssid;
+        j = 0U;
+        while ((*p != '\0') && (j < 16U))
+        {
+            c = (unsigned char)*p++;
+            text[n++] = (((c >= 32U) && (c <= 126U)) ? (char)c : '?');
+            j++;
+        }
+        text[n] = '\0';
+
+        LCD_SetColors(WHITE, BLACK);
+        ILI9341_DispString_EN(8U, (uint16_t)(WIFI_UI_SCAN_Y0 + i * WIFI_UI_SCAN_ROW_H), text);
+
+        n = 0U;
+        if (r->rssi < 0)
+        {
+            signal[n++] = '-';
+            v = (uint8_t)(-r->rssi);
+        }
+        else
+        {
+            v = (uint8_t)r->rssi;
+        }
+        if (v >= 100U)
+        {
+            signal[n++] = (char)('0' + (v / 100U));
+            v = (uint8_t)(v % 100U);
+        }
+        if ((v >= 10U) || (n >= 2U))
+        {
+            signal[n++] = (char)('0' + (v / 10U));
+        }
+        signal[n++] = (char)('0' + (v % 10U));
+        if (r->secure != 0U)
+        {
+            signal[n++] = '*';
+        }
+        signal[n] = '\0';
+
+        LCD_SetColors(WHITE, BLACK);
+        ILI9341_DispString_EN(200U, (uint16_t)(WIFI_UI_SCAN_Y0 + i * WIFI_UI_SCAN_ROW_H), signal);
+    }
+}
+
 static void WiFiUI_DrawField(uint16_t box_y, uint16_t text_y,
                              const char *label, const char *value,
                              uint8_t is_password, uint8_t selected)
@@ -144,7 +282,9 @@ static void WiFiUI_DrawField(uint16_t box_y, uint16_t text_y,
     {
         if ((uint16_t)(start + i) < len)
         {
-            shown[i] = (is_password != 0U) ? '*' : value[start + i];
+            unsigned char c = (unsigned char)value[start + i];
+            shown[i] = (is_password != 0U) ? '*' :
+                       (((c >= 32U) && (c <= 126U)) ? (char)c : '?');
         }
         else
         {
@@ -165,6 +305,11 @@ void WiFiUI_Init(void)
     s_password_len = 0U;
     s_field = 0U;
     s_key_page = 0U;
+    s_scan_mode = 0U;
+    s_scan_state = 0U;
+    s_scan_offset = 0U;
+    s_scan_count = 0U;
+    s_scan_changed = 0U;
 }
 
 void WiFiUI_Draw(uint8_t wifi_status)
@@ -181,10 +326,22 @@ void WiFiUI_Draw(uint8_t wifi_status)
     LCD_SetFont(&Font8x16);
 
     LCD_SetColors(WHITE, BLACK);
-    ILI9341_DispString_EN(8U, 6U, "WiFi Setup");
+    ILI9341_DispString_EN(8U, 6U, (s_scan_mode != 0U) ? "Select WiFi" : "WiFi Setup");
 
     LCD_SetColors(WiFiUI_StatusColor(wifi_status), BLACK);
     ILI9341_DispString_EN(8U, 26U, (char *)WiFiUI_StatusText(wifi_status));
+
+    if (s_scan_mode != 0U)
+    {
+        WiFiUI_DrawTopButton((s_scan_state == 1U) ? "SCANNING" : "RESCAN");
+        WiFiUI_DrawScanPage();
+        WiFiUI_DrawButton(WIFI_UI_SCAN_BACK_X, WIFI_UI_SCAN_BACK_W, "BACK");
+        WiFiUI_DrawButton(WIFI_UI_SCAN_UP_X, WIFI_UI_SCAN_UP_W, "UP");
+        WiFiUI_DrawButton(WIFI_UI_SCAN_DOWN_X, WIFI_UI_SCAN_DOWN_W, "DOWN");
+        return;
+    }
+
+    WiFiUI_DrawTopButton("SCAN");
 
     WiFiUI_DrawField(WIFI_UI_SSID_BOX_Y, WIFI_UI_SSID_TEXT_Y,
                      "SSID", s_ssid, 0U, (s_field == 0U) ? 1U : 0U);
@@ -271,12 +428,98 @@ static void WiFiUI_Backspace(void)
     }
 }
 
+static void WiFiUI_SelectScan(uint8_t index)
+{
+    if (index >= s_scan_count)
+    {
+        return;
+    }
+
+    strncpy(s_ssid, s_scan_results[index].ssid, WIFI_UI_SSID_MAX);
+    s_ssid[WIFI_UI_SSID_MAX] = '\0';
+    s_ssid_len = (uint8_t)strlen(s_ssid);
+
+    /* 新网络必须重新输入密码，避免把旧网络的密码带过去。 */
+    s_password[0] = '\0';
+    s_password_len = 0U;
+    s_field = 1U;
+    s_scan_mode = 0U;
+}
+
 WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
 {
     uint8_t row;
     uint8_t col;
     uint8_t index;
     const char *page;
+
+    if (s_scan_mode != 0U)
+    {
+        if ((x >= WIFI_UI_TOP_BTN_X) && (x < (WIFI_UI_TOP_BTN_X + WIFI_UI_TOP_BTN_W)) &&
+            (y >= WIFI_UI_TOP_BTN_Y) && (y < (WIFI_UI_TOP_BTN_Y + WIFI_UI_TOP_BTN_H)))
+        {
+            if (s_scan_state != 1U)
+            {
+                s_scan_state = 1U;
+                s_scan_offset = 0U;
+                s_scan_changed = 0U;
+                return WIFI_UI_EVENT_SCAN;
+            }
+            return WIFI_UI_EVENT_NONE;
+        }
+
+        if ((y >= WIFI_UI_SCAN_Y0) &&
+            (y < (WIFI_UI_SCAN_Y0 + WIFI_UI_SCAN_ROWS * WIFI_UI_SCAN_ROW_H)))
+        {
+            index = (uint8_t)(s_scan_offset + ((y - WIFI_UI_SCAN_Y0) / WIFI_UI_SCAN_ROW_H));
+            if (index < s_scan_count)
+            {
+                WiFiUI_SelectScan(index);
+                return WIFI_UI_EVENT_REDRAW;
+            }
+            return WIFI_UI_EVENT_NONE;
+        }
+
+        if ((y >= WIFI_UI_FUNC_Y) && (y < (WIFI_UI_FUNC_Y + WIFI_UI_FUNC_H)))
+        {
+            if ((x >= WIFI_UI_SCAN_BACK_X) && (x < (WIFI_UI_SCAN_BACK_X + WIFI_UI_SCAN_BACK_W)))
+            {
+                s_scan_mode = 0U;
+                return WIFI_UI_EVENT_REDRAW;
+            }
+            if ((x >= WIFI_UI_SCAN_UP_X) && (x < (WIFI_UI_SCAN_UP_X + WIFI_UI_SCAN_UP_W)))
+            {
+                if (s_scan_offset >= WIFI_UI_SCAN_ROWS)
+                {
+                    s_scan_offset = (uint8_t)(s_scan_offset - WIFI_UI_SCAN_ROWS);
+                }
+                else
+                {
+                    s_scan_offset = 0U;
+                }
+                return WIFI_UI_EVENT_REDRAW;
+            }
+            if ((x >= WIFI_UI_SCAN_DOWN_X) && (x < (WIFI_UI_SCAN_DOWN_X + WIFI_UI_SCAN_DOWN_W)))
+            {
+                if ((uint8_t)(s_scan_offset + WIFI_UI_SCAN_ROWS) < s_scan_count)
+                {
+                    s_scan_offset = (uint8_t)(s_scan_offset + WIFI_UI_SCAN_ROWS);
+                }
+                return WIFI_UI_EVENT_REDRAW;
+            }
+        }
+        return WIFI_UI_EVENT_NONE;
+    }
+
+    if ((x >= WIFI_UI_TOP_BTN_X) && (x < (WIFI_UI_TOP_BTN_X + WIFI_UI_TOP_BTN_W)) &&
+        (y >= WIFI_UI_TOP_BTN_Y) && (y < (WIFI_UI_TOP_BTN_Y + WIFI_UI_TOP_BTN_H)))
+    {
+        s_scan_mode = 1U;
+        s_scan_state = 1U;
+        s_scan_offset = 0U;
+        s_scan_changed = 0U;
+        return WIFI_UI_EVENT_SCAN;
+    }
 
     if ((y >= WIFI_UI_SSID_BOX_Y) && (y < (WIFI_UI_SSID_BOX_Y + WIFI_UI_BOX_H)))
     {
@@ -348,4 +591,40 @@ const char *WiFiUI_GetSSID(void)
 const char *WiFiUI_GetPassword(void)
 {
     return s_password;
+}
+
+void WiFiUI_ScanComplete(uint8_t ok)
+{
+    uint8_t i;
+    uint8_t n = 0U;
+    const WiFiScanResult *result;
+
+    if (ok != 0U)
+    {
+        n = ESP8266_GetScanCount();
+        if (n > ESP8266_SCAN_MAX)
+        {
+            n = ESP8266_SCAN_MAX;
+        }
+        for (i = 0U; i < n; i++)
+        {
+            result = ESP8266_GetScanResult(i);
+            if (result != 0)
+            {
+                s_scan_results[i] = *result;
+            }
+        }
+    }
+
+    s_scan_count = (ok != 0U) ? n : 0U;
+    s_scan_state = (ok != 0U) ? 2U : 3U;
+    s_scan_offset = 0U;
+    s_scan_changed = 1U;
+}
+
+uint8_t WiFiUI_TakeScanChanged(void)
+{
+    uint8_t changed = s_scan_changed;
+    s_scan_changed = 0U;
+    return changed;
 }

@@ -39,6 +39,11 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
   板载 ESP8266 512K 老 AT 固件不支持 MQTT AT / WSS，因此先使用该入口；HTTPS 只用于网站和 REST。
 - `User/telemetry.c`：自适应上报。首次、温湿度快速变化（ΔT≥1°C 或 ΔRH≥3%）、
   静止→行走时立即上报；行走中每 5 秒；缓慢变化每 30 秒。数值来自真实 DHT11 和计步任务。
+- `User/wifi_ui.c` + `User/esp8266.c`：WiFi 配置页右上角新增 **SCAN**。手环执行
+  `AT+CWLAP`，按信号强度显示附近 WiFi（最多 8 个、每页 7 个，支持 UP/DOWN 翻页）；
+  点选某一行会自动填入 SSID 并直接跳到密码输入框。列表中的 `*` 表示加密网络。
+  扫描期间会临时退出 MQTT/透传，扫描完成后自动重连 MQTT。
+  非 ASCII 的 SSID 在列表/输入框里用 `?` 显示，但选中的原始名称仍用于连接。
 - `User/ui_bundle.c`：从 MQTT retained notify 的 `bundle_b64` 解码界面 JSON，校验 bytes/sha256/schema/version；
   支持 text / metric / progress / divider，渲染在屏幕顶部 240×240，底部保留 LOCAL/WiFi 系统工具条。
   失败保留旧界面；重启后由 retained notify 重新同步。

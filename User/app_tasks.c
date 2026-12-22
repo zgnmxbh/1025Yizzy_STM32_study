@@ -33,6 +33,7 @@ static volatile uint8_t s_dht_humi = 0U;
 static volatile uint8_t s_dht_valid = 0U;
 static volatile uint32_t s_step_count = 0U;
 static volatile uint8_t s_wifi_status = WIFI_STATUS_INIT;
+static volatile uint8_t s_wifi_scan_request = 0U;
 
 /* 串口发送互斥量，避免 DHT11 数据与命令回显交错 */
 static SemaphoreHandle_t s_uart_mutex = 0;
@@ -379,6 +380,13 @@ static void WiFi_Log(const char *text)
     xSemaphoreGive(s_uart_mutex);
 }
 
+static void WiFi_ScanNow(void)
+{
+    uint8_t ok = ESP8266_ScanWiFi();
+    WiFiUI_ScanComplete(ok);
+    WiFi_Log((ok != 0U) ? "WiFi scan done\r\n" : "WiFi scan failed\r\n");
+}
+
 /* MQTT/WebSocket 云连接循环。
  * 返回 1 表示收到了屏幕提交的新 WiFi 配置（request 中），0 表示 WiFi 已掉线需要重连。
  * Task_WiFi 独占 USART3 / ESP8266，避免 AT 命令与透传数据交错。 */
@@ -394,6 +402,15 @@ static uint8_t WiFi_CloudRun(WiFiRequest *request)
         {
             MQTT_WS_Stop();
             return 1U;
+        }
+
+        if (s_wifi_scan_request != 0U)
+        {
+            s_wifi_scan_request = 0U;
+            MQTT_WS_Stop();
+            mqtt_ready = 0U;
+            WiFi_ScanNow();
+            continue;
         }
 
         if (s_wifi_status != WIFI_STATUS_CONNECTED)
@@ -469,6 +486,34 @@ static void Task_WiFi(void *arg)
 
     for (;;)
     {
+        if (s_wifi_scan_request != 0U)
+        {
+            s_wifi_scan_request = 0U;
+            if (esp_ready == 0U)
+            {
+                if (ESP8266_Init() != 0U)
+                {
+                    esp_ready = 1U;
+                    s_wifi_status = (ESP8266_IsJoined() != 0U) ?
+                                    WIFI_STATUS_CONNECTED : WIFI_STATUS_READY;
+                    WiFi_Log("ESP8266 ready\r\n");
+                }
+                else
+                {
+                    s_wifi_status = WIFI_STATUS_NO_ESP;
+                }
+            }
+            if (esp_ready != 0U)
+            {
+                WiFi_ScanNow();
+            }
+            else
+            {
+                WiFiUI_ScanComplete(0U);
+            }
+            continue;
+        }
+
         if ((esp_ready != 0U) && (s_wifi_status == WIFI_STATUS_CONNECTED))
         {
             if (WiFi_CloudRun(&request) != 0U)
@@ -711,6 +756,12 @@ static void Task_Display(void *arg)
                         (void)xQueueSend(s_wifi_request_queue, &request, 0);
                     }
                 }
+                else if (event == WIFI_UI_EVENT_SCAN)
+                {
+                    s_wifi_scan_request = 1U;
+                    WiFiUI_Draw(s_wifi_status);
+                    last_wifi = s_wifi_status;
+                }
                 else if (event == WIFI_UI_EVENT_REDRAW)
                 {
                     WiFiUI_Draw(s_wifi_status);
@@ -805,6 +856,11 @@ static void Task_Display(void *arg)
         }
         else
         {
+            if (WiFiUI_TakeScanChanged() != 0U)
+            {
+                WiFiUI_Draw(s_wifi_status);
+                last_wifi = s_wifi_status;
+            }
             if (s_wifi_status != last_wifi)
             {
                 WiFiUI_Draw(s_wifi_status);
