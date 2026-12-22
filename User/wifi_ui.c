@@ -18,14 +18,16 @@
 
 #define WIFI_UI_FUNC_Y          252U
 #define WIFI_UI_FUNC_H          30U
-#define WIFI_UI_MODE_X          8U
-#define WIFI_UI_MODE_W          44U
-#define WIFI_UI_DEL_X           54U
-#define WIFI_UI_DEL_W           40U
-#define WIFI_UI_CONNECT_X       96U
-#define WIFI_UI_CONNECT_W       76U
-#define WIFI_UI_BACK_X          174U
-#define WIFI_UI_BACK_W          58U
+#define WIFI_UI_SHIFT_X         6U
+#define WIFI_UI_SHIFT_W         38U
+#define WIFI_UI_NUM_X           48U
+#define WIFI_UI_NUM_W           36U
+#define WIFI_UI_DEL_X           88U
+#define WIFI_UI_DEL_W           36U
+#define WIFI_UI_CONNECT_X       128U
+#define WIFI_UI_CONNECT_W       68U
+#define WIFI_UI_BACK_X          200U
+#define WIFI_UI_BACK_W          36U
 
 #define WIFI_UI_SSID_BOX_Y      60U
 #define WIFI_UI_SSID_TEXT_Y     64U
@@ -56,7 +58,8 @@ static char s_password[WIFI_UI_PASS_MAX + 1U];
 static uint8_t s_ssid_len = 0U;
 static uint8_t s_password_len = 0U;
 static uint8_t s_field = 0U;          /* 0=SSID, 1=password */
-static uint8_t s_key_page = 0U;       /* 0=abc, 1=ABC, 2=123 */
+static uint8_t s_key_numeric = 0U;    /* 0=字母, 1=数字/符号 */
+static uint8_t s_key_uppercase = 0U;  /* 0=小写, 1=大写 */
 static uint8_t s_scan_mode = 0U;      /* 0=键盘/输入，1=WiFi 列表 */
 static volatile uint8_t s_scan_state = 0U; /* 0=idle, 1=scanning, 2=done, 3=failed */
 static uint8_t s_scan_offset = 0U;
@@ -66,14 +69,14 @@ static volatile uint8_t s_scan_changed = 0U;
 
 static const char *WiFiUI_GetKeyPage(void)
 {
-    if (s_key_page == 1U)
-    {
-        return s_key_upper;
-    }
-
-    if (s_key_page == 2U)
+    if (s_key_numeric != 0U)
     {
         return s_key_num;
+    }
+
+    if (s_key_uppercase != 0U)
+    {
+        return s_key_upper;
     }
 
     return s_key_lower;
@@ -118,18 +121,26 @@ static uint16_t WiFiUI_StatusColor(uint8_t status)
     return WHITE;
 }
 
-static void WiFiUI_DrawButton(uint16_t x, uint16_t w, const char *text)
+static void WiFiUI_DrawButtonState(uint16_t x, uint16_t w, const char *text, uint8_t active)
 {
     uint16_t text_w = (uint16_t)(strlen(text) * 8U);
     uint16_t tx = (uint16_t)(x + ((w - text_w) / 2U));
     uint16_t ty = (uint16_t)(WIFI_UI_FUNC_Y + 7U);
+    uint16_t bg = (active != 0U) ? 0x07E0U : 0x2945U;
+    uint16_t fg = (active != 0U) ? BLACK : WHITE;
 
-    LCD_SetColors(0x2945U, 0x2945U);
+    LCD_SetColors(bg, bg);
     ILI9341_DrawRectangle(x, WIFI_UI_FUNC_Y, w, WIFI_UI_FUNC_H, 1U);
 
-    LCD_SetColors(WHITE, 0x2945U);
+    LCD_SetColors(WHITE, bg);
     ILI9341_DrawRectangle(x, WIFI_UI_FUNC_Y, w, WIFI_UI_FUNC_H, 0U);
+    LCD_SetColors(fg, bg);
     ILI9341_DispString_EN(tx, ty, (char *)text);
+}
+
+static void WiFiUI_DrawButton(uint16_t x, uint16_t w, const char *text)
+{
+    WiFiUI_DrawButtonState(x, w, text, 0U);
 }
 
 static void WiFiUI_DrawTopButton(const char *text)
@@ -304,7 +315,8 @@ void WiFiUI_Init(void)
     s_ssid_len = 0U;
     s_password_len = 0U;
     s_field = 0U;
-    s_key_page = 0U;
+    s_key_numeric = 0U;
+    s_key_uppercase = 0U;
     s_scan_mode = 0U;
     s_scan_state = 0U;
     s_scan_offset = 0U;
@@ -319,7 +331,6 @@ void WiFiUI_Draw(uint8_t wifi_status)
     uint16_t x;
     const char *page;
     char one[2];
-    char mode_text[4];
 
     LCD_SetColors(WHITE, BLACK);
     ILI9341_Clear(0U, 0U, LCD_X_LENGTH, LCD_Y_LENGTH);
@@ -368,20 +379,11 @@ void WiFiUI_Draw(uint8_t wifi_status)
         }
     }
 
-    if (s_key_page == 0U)
-    {
-        mode_text[0] = 'a'; mode_text[1] = 'b'; mode_text[2] = 'c'; mode_text[3] = '\0';
-    }
-    else if (s_key_page == 1U)
-    {
-        mode_text[0] = 'A'; mode_text[1] = 'B'; mode_text[2] = 'C'; mode_text[3] = '\0';
-    }
-    else
-    {
-        mode_text[0] = '1'; mode_text[1] = '2'; mode_text[2] = '3'; mode_text[3] = '\0';
-    }
-
-    WiFiUI_DrawButton(WIFI_UI_MODE_X, WIFI_UI_MODE_W, mode_text);
+    WiFiUI_DrawButtonState(WIFI_UI_SHIFT_X, WIFI_UI_SHIFT_W, "Aa",
+                           ((s_key_numeric == 0U) && (s_key_uppercase != 0U)) ? 1U : 0U);
+    WiFiUI_DrawButtonState(WIFI_UI_NUM_X, WIFI_UI_NUM_W,
+                           (s_key_numeric != 0U) ? "abc" : "123",
+                           s_key_numeric);
     WiFiUI_DrawButton(WIFI_UI_DEL_X, WIFI_UI_DEL_W, "DEL");
     WiFiUI_DrawButton(WIFI_UI_CONNECT_X, WIFI_UI_CONNECT_W, "CONNECT");
     WiFiUI_DrawButton(WIFI_UI_BACK_X, WIFI_UI_BACK_W, "BACK");
@@ -549,13 +551,16 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
 
     if ((y >= WIFI_UI_FUNC_Y) && (y < (WIFI_UI_FUNC_Y + WIFI_UI_FUNC_H)))
     {
-        if ((x >= WIFI_UI_MODE_X) && (x < (WIFI_UI_MODE_X + WIFI_UI_MODE_W)))
+        if ((x >= WIFI_UI_SHIFT_X) && (x < (WIFI_UI_SHIFT_X + WIFI_UI_SHIFT_W)))
         {
-            s_key_page++;
-            if (s_key_page >= 3U)
-            {
-                s_key_page = 0U;
-            }
+            s_key_uppercase ^= 1U;
+            s_key_numeric = 0U;       /* 大小写切换并回到字母键盘 */
+            return WIFI_UI_EVENT_REDRAW;
+        }
+
+        if ((x >= WIFI_UI_NUM_X) && (x < (WIFI_UI_NUM_X + WIFI_UI_NUM_W)))
+        {
+            s_key_numeric ^= 1U;      /* 字母键盘 <-> 数字/符号键盘 */
             return WIFI_UI_EVENT_REDRAW;
         }
 

@@ -44,6 +44,8 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
   点选某一行会自动填入 SSID 并直接跳到密码输入框。列表中的 `*` 表示加密网络。
   扫描期间会临时退出 MQTT/透传，扫描完成后自动重连 MQTT。
   非 ASCII 的 SSID 在列表/输入框里用 `?` 显示，但选中的原始名称仍用于连接。
+- 输入键盘底部：`Aa` 切换大小写（大写时绿色），`123` 切换数字/符号键盘
+  （数字页时变绿并显示 `abc`，点它返回字母）；`DEL` 删除、`CONNECT` 连接、`BACK` 返回。
 - `User/ui_bundle.c`：从 MQTT retained notify 的 `bundle_b64` 解码界面 JSON，校验 bytes/sha256/schema/version；
   支持 text / metric / progress / divider，渲染在屏幕顶部 240×240，底部保留 LOCAL/WiFi 系统工具条。
   失败保留旧界面；重启后由 retained notify 重新同步。
