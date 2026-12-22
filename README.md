@@ -46,6 +46,8 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
   非 ASCII 的 SSID 在列表/输入框里用 `?` 显示，但选中的原始名称仍用于连接。
 - 输入键盘底部：`Aa` 切换大小写（大写时绿色），`123` 切换数字/符号键盘
   （数字页时变绿并显示 `abc`，点它返回字母）；`DEL` 删除、`CONNECT` 连接、`BACK` 返回。
+  密码框显示明文（不使用 `*` 遮挡），方便核对输入是否出错。
+  底部功能键改为更大、连续的触控区域；键盘四周增加少量触摸容差，减少按偏。
 - `User/ui_bundle.c`：从 MQTT retained notify 的 `bundle_b64` 解码界面 JSON，校验 bytes/sha256/schema/version；
   支持 text / metric / progress / divider，渲染在屏幕顶部 240×240，底部保留 LOCAL/WiFi 系统工具条。
   失败保留旧界面；重启后由 retained notify 重新同步。

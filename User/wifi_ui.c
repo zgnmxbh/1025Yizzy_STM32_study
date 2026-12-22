@@ -17,17 +17,19 @@
 #define WIFI_UI_KEY_ROWS        4U
 
 #define WIFI_UI_FUNC_Y          252U
-#define WIFI_UI_FUNC_H          30U
-#define WIFI_UI_SHIFT_X         6U
-#define WIFI_UI_SHIFT_W         38U
-#define WIFI_UI_NUM_X           48U
+#define WIFI_UI_FUNC_H          48U
+#define WIFI_UI_SHIFT_X         2U
+#define WIFI_UI_SHIFT_W         40U
+#define WIFI_UI_NUM_X           46U
 #define WIFI_UI_NUM_W           36U
-#define WIFI_UI_DEL_X           88U
+#define WIFI_UI_DEL_X           86U
 #define WIFI_UI_DEL_W           36U
-#define WIFI_UI_CONNECT_X       128U
-#define WIFI_UI_CONNECT_W       68U
-#define WIFI_UI_BACK_X          200U
+#define WIFI_UI_CONNECT_X       126U
+#define WIFI_UI_CONNECT_W       72U
+#define WIFI_UI_BACK_X          202U
 #define WIFI_UI_BACK_W          36U
+#define WIFI_UI_KEY_SLOP_X      4U
+#define WIFI_UI_KEY_SLOP_Y      3U
 
 #define WIFI_UI_SSID_BOX_Y      60U
 #define WIFI_UI_SSID_TEXT_Y     64U
@@ -125,7 +127,7 @@ static void WiFiUI_DrawButtonState(uint16_t x, uint16_t w, const char *text, uin
 {
     uint16_t text_w = (uint16_t)(strlen(text) * 8U);
     uint16_t tx = (uint16_t)(x + ((w - text_w) / 2U));
-    uint16_t ty = (uint16_t)(WIFI_UI_FUNC_Y + 7U);
+    uint16_t ty = (uint16_t)(WIFI_UI_FUNC_Y + ((WIFI_UI_FUNC_H - 16U) / 2U));
     uint16_t bg = (active != 0U) ? 0x07E0U : 0x2945U;
     uint16_t fg = (active != 0U) ? BLACK : WHITE;
 
@@ -263,7 +265,7 @@ static void WiFiUI_DrawScanPage(void)
 
 static void WiFiUI_DrawField(uint16_t box_y, uint16_t text_y,
                              const char *label, const char *value,
-                             uint8_t is_password, uint8_t selected)
+                             uint8_t selected)
 {
     char shown[WIFI_UI_VISIBLE_CHARS + 1U];
     uint16_t len = (uint16_t)strlen(value);
@@ -294,8 +296,7 @@ static void WiFiUI_DrawField(uint16_t box_y, uint16_t text_y,
         if ((uint16_t)(start + i) < len)
         {
             unsigned char c = (unsigned char)value[start + i];
-            shown[i] = (is_password != 0U) ? '*' :
-                       (((c >= 32U) && (c <= 126U)) ? (char)c : '?');
+            shown[i] = (((c >= 32U) && (c <= 126U)) ? (char)c : '?');
         }
         else
         {
@@ -355,9 +356,9 @@ void WiFiUI_Draw(uint8_t wifi_status)
     WiFiUI_DrawTopButton("SCAN");
 
     WiFiUI_DrawField(WIFI_UI_SSID_BOX_Y, WIFI_UI_SSID_TEXT_Y,
-                     "SSID", s_ssid, 0U, (s_field == 0U) ? 1U : 0U);
+                     "SSID", s_ssid, (s_field == 0U) ? 1U : 0U);
     WiFiUI_DrawField(WIFI_UI_PASS_BOX_Y, WIFI_UI_PASS_TEXT_Y,
-                     "PASS", s_password, 1U, (s_field == 1U) ? 1U : 0U);
+                     "PASS", s_password, (s_field == 1U) ? 1U : 0U);
 
     page = WiFiUI_GetKeyPage();
 
@@ -448,17 +449,68 @@ static void WiFiUI_SelectScan(uint8_t index)
     s_scan_mode = 0U;
 }
 
-WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
+static uint8_t WiFiUI_TouchInTopButton(uint16_t x, uint16_t y)
+{
+    return ((x + 4U >= WIFI_UI_TOP_BTN_X) &&
+            (x < (WIFI_UI_TOP_BTN_X + WIFI_UI_TOP_BTN_W + 4U)) &&
+            (y >= WIFI_UI_TOP_BTN_Y) &&
+            (y < (WIFI_UI_TOP_BTN_Y + WIFI_UI_TOP_BTN_H + 5U))) ? 1U : 0U;
+}
+
+static uint8_t WiFiUI_TouchInFuncRow(uint16_t y)
+{
+    return ((y + 4U >= WIFI_UI_FUNC_Y) &&
+            (y < (WIFI_UI_FUNC_Y + WIFI_UI_FUNC_H + 4U))) ? 1U : 0U;
+}
+
+static uint8_t WiFiUI_KeyAt(uint16_t x, uint16_t y, uint8_t *index)
 {
     uint8_t row;
     uint8_t col;
+
+    if (((x + WIFI_UI_KEY_SLOP_X) < WIFI_UI_KEY_X0) ||
+        (x > (WIFI_UI_KEY_X0 + WIFI_UI_KEY_COLS * WIFI_UI_KEY_W + WIFI_UI_KEY_SLOP_X)) ||
+        ((y + WIFI_UI_KEY_SLOP_Y) < WIFI_UI_KEY_Y0) ||
+        (y > (WIFI_UI_KEY_Y0 + WIFI_UI_KEY_ROWS * WIFI_UI_KEY_H + WIFI_UI_KEY_SLOP_Y)))
+    {
+        return 0U;
+    }
+
+    if (x < WIFI_UI_KEY_X0) col = 0U;
+    else
+    {
+        col = (uint8_t)((x - WIFI_UI_KEY_X0) / WIFI_UI_KEY_W);
+        if (col >= WIFI_UI_KEY_COLS) col = (uint8_t)(WIFI_UI_KEY_COLS - 1U);
+    }
+
+    if (y < WIFI_UI_KEY_Y0) row = 0U;
+    else
+    {
+        row = (uint8_t)((y - WIFI_UI_KEY_Y0) / WIFI_UI_KEY_H);
+        if (row >= WIFI_UI_KEY_ROWS) row = (uint8_t)(WIFI_UI_KEY_ROWS - 1U);
+    }
+
+    *index = (uint8_t)(row * WIFI_UI_KEY_COLS + col);
+    return 1U;
+}
+
+static uint8_t WiFiUI_KeypadFuncAt(uint16_t x)
+{
+    if (x < 44U) return 0U;      /* Aa */
+    if (x < 84U) return 1U;      /* 123 / abc */
+    if (x < 124U) return 2U;     /* DEL */
+    if (x < 200U) return 3U;     /* CONNECT */
+    return 4U;                   /* BACK */
+}
+
+WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
+{
     uint8_t index;
     const char *page;
 
     if (s_scan_mode != 0U)
     {
-        if ((x >= WIFI_UI_TOP_BTN_X) && (x < (WIFI_UI_TOP_BTN_X + WIFI_UI_TOP_BTN_W)) &&
-            (y >= WIFI_UI_TOP_BTN_Y) && (y < (WIFI_UI_TOP_BTN_Y + WIFI_UI_TOP_BTN_H)))
+        if (WiFiUI_TouchInTopButton(x, y) != 0U)
         {
             if (s_scan_state != 1U)
             {
@@ -482,14 +534,14 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
             return WIFI_UI_EVENT_NONE;
         }
 
-        if ((y >= WIFI_UI_FUNC_Y) && (y < (WIFI_UI_FUNC_Y + WIFI_UI_FUNC_H)))
+        if (WiFiUI_TouchInFuncRow(y) != 0U)
         {
-            if ((x >= WIFI_UI_SCAN_BACK_X) && (x < (WIFI_UI_SCAN_BACK_X + WIFI_UI_SCAN_BACK_W)))
+            if (x < 80U)
             {
                 s_scan_mode = 0U;
                 return WIFI_UI_EVENT_REDRAW;
             }
-            if ((x >= WIFI_UI_SCAN_UP_X) && (x < (WIFI_UI_SCAN_UP_X + WIFI_UI_SCAN_UP_W)))
+            if (x < 160U)
             {
                 if (s_scan_offset >= WIFI_UI_SCAN_ROWS)
                 {
@@ -501,7 +553,7 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
                 }
                 return WIFI_UI_EVENT_REDRAW;
             }
-            if ((x >= WIFI_UI_SCAN_DOWN_X) && (x < (WIFI_UI_SCAN_DOWN_X + WIFI_UI_SCAN_DOWN_W)))
+            else
             {
                 if ((uint8_t)(s_scan_offset + WIFI_UI_SCAN_ROWS) < s_scan_count)
                 {
@@ -513,8 +565,7 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
         return WIFI_UI_EVENT_NONE;
     }
 
-    if ((x >= WIFI_UI_TOP_BTN_X) && (x < (WIFI_UI_TOP_BTN_X + WIFI_UI_TOP_BTN_W)) &&
-        (y >= WIFI_UI_TOP_BTN_Y) && (y < (WIFI_UI_TOP_BTN_Y + WIFI_UI_TOP_BTN_H)))
+    if (WiFiUI_TouchInTopButton(x, y) != 0U)
     {
         s_scan_mode = 1U;
         s_scan_state = 1U;
@@ -535,42 +586,36 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
         return WIFI_UI_EVENT_REDRAW;
     }
 
-    if ((x >= WIFI_UI_KEY_X0) &&
-        (x < (WIFI_UI_KEY_X0 + WIFI_UI_KEY_COLS * WIFI_UI_KEY_W)) &&
-        (y >= WIFI_UI_KEY_Y0) &&
-        (y < (WIFI_UI_KEY_Y0 + WIFI_UI_KEY_ROWS * WIFI_UI_KEY_H)))
+    if (WiFiUI_KeyAt(x, y, &index) != 0U)
     {
-        row = (uint8_t)((y - WIFI_UI_KEY_Y0) / WIFI_UI_KEY_H);
-        col = (uint8_t)((x - WIFI_UI_KEY_X0) / WIFI_UI_KEY_W);
-        index = (uint8_t)(row * WIFI_UI_KEY_COLS + col);
-
         page = WiFiUI_GetKeyPage();
         WiFiUI_Append(page[index]);
         return WIFI_UI_EVENT_REDRAW;
     }
 
-    if ((y >= WIFI_UI_FUNC_Y) && (y < (WIFI_UI_FUNC_Y + WIFI_UI_FUNC_H)))
+    if (WiFiUI_TouchInFuncRow(y) != 0U)
     {
-        if ((x >= WIFI_UI_SHIFT_X) && (x < (WIFI_UI_SHIFT_X + WIFI_UI_SHIFT_W)))
+        index = WiFiUI_KeypadFuncAt(x);
+        if (index == 0U)
         {
             s_key_uppercase ^= 1U;
             s_key_numeric = 0U;       /* 大小写切换并回到字母键盘 */
             return WIFI_UI_EVENT_REDRAW;
         }
 
-        if ((x >= WIFI_UI_NUM_X) && (x < (WIFI_UI_NUM_X + WIFI_UI_NUM_W)))
+        if (index == 1U)
         {
             s_key_numeric ^= 1U;      /* 字母键盘 <-> 数字/符号键盘 */
             return WIFI_UI_EVENT_REDRAW;
         }
 
-        if ((x >= WIFI_UI_DEL_X) && (x < (WIFI_UI_DEL_X + WIFI_UI_DEL_W)))
+        if (index == 2U)
         {
             WiFiUI_Backspace();
             return WIFI_UI_EVENT_REDRAW;
         }
 
-        if ((x >= WIFI_UI_CONNECT_X) && (x < (WIFI_UI_CONNECT_X + WIFI_UI_CONNECT_W)))
+        if (index == 3U)
         {
             if (s_ssid_len == 0U)
             {
@@ -579,10 +624,7 @@ WiFiUI_Event WiFiUI_HandleTouch(uint16_t x, uint16_t y)
             return WIFI_UI_EVENT_CONNECT;
         }
 
-        if ((x >= WIFI_UI_BACK_X) && (x < (WIFI_UI_BACK_X + WIFI_UI_BACK_W)))
-        {
-            return WIFI_UI_EVENT_BACK;
-        }
+        return WIFI_UI_EVENT_BACK;
     }
 
     return WIFI_UI_EVENT_NONE;
