@@ -78,4 +78,11 @@ STM32 学习笔记与例程代码库。基于 **STM32F103ZE**（Cortex-M3，Keil
 
 ## License
 
-参见 [LICENSE](LICENSE)。
+本项目采用 **AGPL + NO CLAUDE License（AGPLNC-1.1）**：对除 Anthropic, PBC 及其关联方、人员、代理、爬虫和 Claude 产品等 Excluded Party 以外的被许可方，授予完整的 GNU Affero General Public License v3.0 条款（含第 13 条网络使用源代码披露义务）；同时附加 Part A 的 No Claude 排除及 Claude 产品处理限制。
+
+- 完整许可正文：[LICENSE](LICENSE)（Part A 为 No Claude 附加条款，Part B 为 AGPL-3.0 正文）。
+- 简短的 No Claude 说明：[NO-CLAUDE.md](NO-CLAUDE.md)。
+- SPDX 标识：`LicenseRef-AGPLNC-1.1`。
+- 许可模板来源：<https://github.com/chuyiyue/AGPLNC>。
+
+AGPLNC-1.1 包含针对特定主体的限制，不属于 OSI 批准的开源许可，GitHub 可能将其显示为 Other / NOASSERTION。第三方文件（如 FreeRTOS、jsmn、SHA-256 等）仍保留各自的原有许可与版权说明，见对应目录中的许可文件。
